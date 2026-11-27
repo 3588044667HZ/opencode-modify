@@ -720,6 +720,55 @@
   user-select: text;
 }
 
+[data-component="tool-image-attachments"] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: min(100%, 960px);
+  margin-top: 8px;
+}
+
+[data-slot="tool-image-grid"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+[data-slot="tool-image-button"] {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0.5px solid var(--v2-border-border-base);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--v2-background-bg-layer-02);
+  cursor: zoom-in;
+}
+
+[data-slot="tool-image-button"]:focus-visible {
+  outline: 2px solid var(--v2-border-border-strong);
+  outline-offset: 2px;
+}
+
+[data-slot="tool-image"] {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: min(70dvh, 720px);
+  object-fit: contain;
+}
+
+[data-slot="tool-image-caption"] {
+  color: var(--v2-text-text-muted);
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-large);
+}
 [data-component="tool-part-wrapper"] {
   width: 100%;
 }

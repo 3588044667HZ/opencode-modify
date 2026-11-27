@@ -150,6 +150,7 @@ export const dict: Record<string, string> = {
   "ui.imagePreview.alt": "Image preview",
   "ui.scrollView.ariaLabel": "scrollable content",
 
+  "ui.tool.show_image": "Image",
   "ui.tool.read": "Read",
   "ui.tool.loaded": "Loaded",
   "ui.tool.list": "List",

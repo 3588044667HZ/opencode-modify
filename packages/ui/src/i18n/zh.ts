@@ -143,6 +143,7 @@ export const dict = {
   "ui.imagePreview.alt": "图片预览",
   "ui.scrollView.ariaLabel": "可滚动内容",
 
+  "ui.tool.show_image": "图片",
   "ui.tool.read": "读取",
   "ui.tool.loaded": "已加载",
   "ui.tool.list": "列出文件",

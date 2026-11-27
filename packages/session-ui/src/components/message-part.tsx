@@ -1481,6 +1481,7 @@ export interface ToolProps {
   onContentRendered?: () => void
   forceOpen?: boolean
   locked?: boolean
+  attachments?: FilePart[]
 }
 
 export type ToolComponent = Component<ToolProps>
@@ -1576,6 +1577,10 @@ PART_MAPPING["tool"] = function ToolPartDisplay(props) {
   })
 
   const render = createMemo(() => ToolRegistry.render(part().tool) ?? GenericTool)
+  const attachments = createMemo(() => {
+    const state = part().state
+    return state.status === "completed" ? state.attachments : undefined
+  })
   const controlledOpen = () => (props.onToolOpenChange ? (props.toolOpen ?? props.defaultOpen) : undefined)
   const handleToolOpenChange = (open: boolean) => props.onToolOpenChange?.(open)
 
@@ -1629,6 +1634,7 @@ PART_MAPPING["tool"] = function ToolPartDisplay(props) {
               // @ts-expect-error
               output={part().state.output}
               status={part().state.status}
+              attachments={attachments()}
               hideDetails={props.hideDetails}
               defaultOpen={props.defaultOpen}
               open={controlledOpen()}
@@ -1636,6 +1642,10 @@ PART_MAPPING["tool"] = function ToolPartDisplay(props) {
               deferContent={props.deferToolContent}
               virtualizeDiff={props.virtualizeDiff}
               onContentRendered={props.onContentRendered}
+            />
+            <ToolImageAttachments
+              files={attachments() ?? []}
+              caption={typeof partMetadata().caption === "string" ? partMetadata().caption : undefined}
             />
           </Match>
         </Switch>
@@ -1843,6 +1853,63 @@ ToolRegistry.register({
   },
 })
 
+function ToolImageAttachments(props: { files: FilePart[]; caption?: string }) {
+  const dialog = useDialog()
+  const i18n = useI18n()
+  const images = createMemo(() => props.files.filter((file) => file.mime.startsWith("image/")))
+  const open = (file: FilePart) => dialog.show(() => <ImagePreview src={file.url} alt={file.filename ?? i18n.t("ui.message.attachment.alt")} />)
+
+  return (
+    <Show when={images().length > 0}>
+      <div data-component="tool-image-attachments">
+        <div data-slot="tool-image-grid">
+          <For each={images()}>
+            {(file) => (
+              <button
+                type="button"
+                data-slot="tool-image-button"
+                title={file.filename ?? i18n.t("ui.message.attachment.alt")}
+                onClick={() => open(file)}
+              >
+                <img
+                  data-slot="tool-image"
+                  src={file.url}
+                  alt={file.filename ?? i18n.t("ui.message.attachment.alt")}
+                  loading="lazy"
+                />
+              </button>
+            )}
+          </For>
+        </div>
+        <Show when={props.caption}>
+          <div data-slot="tool-image-caption">{props.caption}</div>
+        </Show>
+      </div>
+    </Show>
+  )
+}
+
+ToolRegistry.register({
+  name: "show_image",
+  render(props) {
+    const i18n = useI18n()
+    const title = createMemo(() => {
+      const value = props.metadata.title
+      return typeof value === "string" && value ? value : i18n.t("ui.tool.show_image")
+    })
+
+    return (
+      <BasicTool
+        {...props}
+        icon="window-cursor"
+        trigger={{
+          title: title(),
+          subtitle: typeof props.input.filePath === "string" ? getFilename(props.input.filePath) : undefined,
+        }}
+      />
+    )
+  },
+})
 ToolRegistry.register({
   name: "read",
   render(props) {

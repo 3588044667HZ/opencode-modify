@@ -3,6 +3,7 @@ import { httpClient } from "@opencode-ai/core/effect/app-node-platform"
 import { Ripgrep } from "@opencode-ai/core/ripgrep"
 import { PlanExitTool } from "./plan"
 import { TellUserTool } from "./output"
+import { ShowImageTool } from "./show-image"
 import { Session } from "@/session/session"
 import { SessionStatus } from "@/session/status"
 import { SessionRunState } from "@/session/run-state"
@@ -140,6 +141,7 @@ const layer = Layer.effect(
     const verifytest = yield* VerifyTestTool
     const question = yield* QuestionTool
     const tellUser = yield* TellUserTool
+    const showImage = yield* ShowImageTool
     const todo = yield* TodoWriteTool
     const lsptool = yield* LspTool
     const plan = yield* PlanExitTool
@@ -278,6 +280,7 @@ const layer = Layer.effect(
           patch: Tool.init(patchtool),
           question: Tool.init(question),
           tell_user: Tool.init(tellUser),
+          show_image: Tool.init(showImage),
           lsp: Tool.init(lsptool),
           plan: Tool.init(plan),
           ...(dispatch ? { dispatch: Tool.init(dispatch) } : {}),
@@ -292,6 +295,7 @@ const layer = Layer.effect(
           tool.invalid,
           ...(questionEnabled ? [tool.question] : []),
           tool.tell_user,
+          tool.show_image,
           tool.shell,
           tool.read,
           ...semanticTool("read_view", tool.read_view),

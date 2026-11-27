@@ -1,0 +1,8 @@
+Display an image from the local filesystem in the chat UI.
+
+Usage:
+- filePath must be an absolute path to an image file.
+- Supported formats: PNG, JPEG, GIF, WebP.
+- The image is returned as a tool attachment and rendered in the conversation.
+- Use this when the user asks to see a screenshot, generated chart, diagram, or other visual result.
+- The tool is read-only; it does not modify the file.
