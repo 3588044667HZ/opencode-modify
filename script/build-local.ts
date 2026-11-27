@@ -44,6 +44,7 @@ const HELP = `用法: bun run build:local [选项]
   --no-web         跳过 Web UI 构建（LAN 访问将回退到 sidecar 自带 UI）
   --no-semantic    跳过语义引擎 jar 构建
   --semantic       要求语义引擎 jar 构建成功（默认失败只警告）
+  --sourcemaps     生成本地 sourcemap（默认关闭以加速构建）
   -h, --help       显示帮助
 
 默认（无参数）做四步：服务端 bundle + 桌面 GUI bundle + Web UI bundle + 语义引擎 jar（--no-web / --no-semantic 可跳过）。`
@@ -59,6 +60,7 @@ if (channelArg && !["dev", "beta", "prod"].includes(channelArg)) {
 }
 const channel: Channel = (channelArg as Channel) ?? "dev"
 process.env.OPENCODE_CHANNEL = channel
+process.env.OPENCODE_SOURCEMAP = has("--sourcemaps") ? "1" : "0"
 
 const startedAt = Date.now()
 const step = (name: string) => console.log(`\n==> ${name}`)
@@ -76,25 +78,34 @@ const buildId = `${stamp}-${sha}${dirty ? "-dirty" : ""}`
 process.env.OPENCODE_BUILD_ID = buildId
 console.log(`  build id: ${buildId}`)
 
-step("构建服务端 bundle（packages/opencode → dist/node）")
-await $`bun script/build-node.ts`.cwd(opencodeDir)
+const settled = <T>(promise: Promise<T>) =>
+  promise.then(
+    (value) => ({ ok: true as const, value }),
+    (error: unknown) => ({ ok: false as const, error }),
+  )
+
+step("并行构建服务端 bundle、Web UI 与语义引擎")
+const server = settled($`bun script/build-node.ts`.cwd(opencodeDir))
+const web = has("--no-web") ? undefined : settled($`bun run build`.cwd(appDir))
+const semantic = has("--no-semantic")
+  ? undefined
+  : settled(
+      has("--semantic")
+        ? $`bun run script/build-semantic.ts --require`.cwd(root)
+        : $`bun run script/build-semantic.ts`.cwd(root),
+    )
+
+const parallel = await Promise.all([server, web, semantic].filter((item) => item !== undefined))
+const serverResult = parallel[0]
+if (!serverResult?.ok) {
+  const error = serverResult && "error" in serverResult ? serverResult.error : new Error("server build failed")
+  throw error
+}
+const parallelFailure = parallel.find((item) => !item.ok)
+if (parallelFailure && !parallelFailure.ok) throw parallelFailure.error
 
 step("构建桌面 GUI（packages/desktop → out）")
 await $`bunx electron-vite build`.cwd(desktopDir)
-
-if (!has("--no-web")) {
-  step("构建 Web UI（packages/app → dist）")
-  await $`bun run build`.cwd(appDir)
-}
-
-if (!has("--no-semantic")) {
-  step("构建语义引擎 jar")
-  if (has("--semantic")) {
-    await $`bun run script/build-semantic.ts --require`.cwd(root)
-  } else {
-    await $`bun run script/build-semantic.ts`.cwd(root)
-  }
-}
 
 // 防陈旧校验：产物必须是本次运行生成的，且 GUI 内嵌的服务端 chunk 不早于 dist/node。
 step("校验产物")

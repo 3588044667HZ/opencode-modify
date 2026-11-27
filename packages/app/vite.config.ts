@@ -28,6 +28,6 @@ export default defineConfig({
   },
   build: {
     target: "esnext",
-    sourcemap: true,
+    sourcemap: process.env.OPENCODE_SOURCEMAP !== "0",
   },
 })

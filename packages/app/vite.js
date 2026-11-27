@@ -13,6 +13,7 @@ const channel = (() => {
 })()
 
 const buildId = process.env.OPENCODE_BUILD_ID ?? "local"
+const buildTime = process.env.OPENCODE_BUILD_TIME ?? new Date().toISOString()
 
 /**
  * @type {import("vite").PluginOption}
@@ -30,6 +31,7 @@ export default [
         define: {
           "import.meta.env.VITE_OPENCODE_CHANNEL": JSON.stringify(channel),
           "import.meta.env.OPENCODE_BUILD_ID": JSON.stringify(buildId),
+          "import.meta.env.OPENCODE_BUILD_TIME": JSON.stringify(buildTime),
         },
         worker: {
           format: "es",
