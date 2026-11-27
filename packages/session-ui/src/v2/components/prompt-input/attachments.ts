@@ -1,6 +1,7 @@
 import { createSignal, onMount } from "solid-js"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import type { PromptInputV2Attachment, PromptInputV2Prompt } from "./types"
+import { MAX_PROMPT_TEXT_CHARS } from "./limits"
 
 const accepted = [
   "image/png",
@@ -175,6 +176,10 @@ export function createPromptInputV2Attachments(
     }
     if (!plainText) return
     const text = plainText.includes("\r") ? plainText.replace(/\r\n?/g, "\n") : plainText
+    if (text.length > MAX_PROMPT_TEXT_CHARS) {
+      input.warn()
+      return
+    }
     const put = () => {
       if (input.addPart({ type: "text", content: text, start: 0, end: 0 })) return true
       input.focusEditor()

@@ -163,16 +163,36 @@ export const loadActiveSessionsQuery = (
     refetchOnMount: false,
     refetchOnReconnect: false,
     refetchOnWindowFocus: false,
+    refetchInterval: 10_000,
+    refetchIntervalInBackground: false,
   })
 
+type SeedActiveStatusesOptions = {
+  startedAt?: number
+  clearable?: (sessionID: string) => boolean
+}
+
 export function seedActiveSessionStatuses(
-  session: Pick<ServerSession, "data" | "set">,
+  session: Pick<ServerSession, "data" | "set" | "statusChangedAt">,
   active: SessionActiveOutput | Record<string, SessionStatus>,
+  clear = false,
+  options?: SeedActiveStatusesOptions,
 ) {
+  const newerThanPoll = (sessionID: string) =>
+    options?.startedAt !== undefined && session.statusChangedAt(sessionID) >= options.startedAt
   for (const sessionID of Object.keys(active)) {
-    if (session.data.session_status[sessionID] !== undefined) continue
+    if (newerThanPoll(sessionID)) continue
+    const current = session.data.session_status[sessionID]
     const status = active[sessionID]
+    if (current && current.type !== "idle" && status?.type === "running") continue
     session.set("session_status", sessionID, status?.type === "running" ? { type: "busy" } : status)
+  }
+  if (!clear) return
+  for (const sessionID of Object.keys(session.data.session_status)) {
+    if (sessionID in active) continue
+    if (newerThanPoll(sessionID)) continue
+    if (options?.clearable && !options.clearable(sessionID)) continue
+    session.set("session_status", sessionID, { type: "idle" })
   }
 }
 
@@ -241,9 +261,48 @@ export function createServerSyncContextInner(serverSDK: ServerSDK) {
   const activeSessionsQuery = useQuery(() =>
     loadActiveSessionsQuery(serverSDK.scope, {
       active: async () => {
-        if ((await serverSDK.protocol) === "v1") {
-          const statuses = (await serverSDK.client.session.status()).data ?? {}
-          seedActiveSessionStatuses(session, statuses)
+        const startedAt = Date.now()
+        const directories = new Set<string>()
+        for (const sessionID of Object.keys(session.data.session_status)) {
+          const directory = session.data.info[sessionID]?.directory
+          if (directory) directories.add(directory)
+        }
+        if (directories.size > 0) {
+          const statuses: Record<string, SessionStatus> = {}
+          const polled = new Set<string>()
+          await Promise.all(
+            [...directories].map(async (directory) => {
+              const result = await sdkFor(directory)
+                .session.status()
+                .catch(() => undefined)
+              if (!result) return
+              polled.add(directory)
+              Object.assign(statuses, result.data ?? {})
+            }),
+          )
+          if (polled.size > 0) {
+            seedActiveSessionStatuses(session, statuses, true, {
+              startedAt,
+              clearable: (sessionID) => {
+                const directory = session.data.info[sessionID]?.directory
+                return !!directory && polled.has(directory)
+              },
+            })
+            for (const sessionID of Object.keys(statuses))
+              void session.resolve(sessionID).catch(() => undefined)
+            return Object.fromEntries(
+              Object.entries(statuses).flatMap(([sessionID, status]) =>
+                status.type === "idle" ? [] : [[sessionID, { type: "running" as const }]],
+              ),
+            )
+          }
+        }
+        const statuses = await serverSDK.client.session
+          .status()
+          .then((result) => result.data)
+          .catch(() => undefined)
+        if (statuses) {
+          seedActiveSessionStatuses(session, statuses, false, { startedAt })
           for (const sessionID of Object.keys(statuses)) {
             void session.resolve(sessionID).catch(() => undefined)
           }
@@ -254,7 +313,7 @@ export function createServerSyncContextInner(serverSDK: ServerSDK) {
           )
         }
         const active = await serverSDK.api.session.active()
-        seedActiveSessionStatuses(session, active)
+        seedActiveSessionStatuses(session, active, true, { startedAt })
         for (const sessionID of Object.keys(active)) {
           void session.resolve(sessionID).catch(() => undefined)
         }
@@ -544,8 +603,7 @@ export function createServerSyncContextInner(serverSDK: ServerSDK) {
     if (eventType === "integration.connection.updated") void refreshProviders()
 
     if (directory === "global") {
-      if (eventType === "server.connected" && activeSessionsQuery.data === undefined && !activeSessionsQuery.isFetching)
-        void activeSessionsQuery.refetch()
+      if (eventType === "server.connected" && !activeSessionsQuery.isFetching) void activeSessionsQuery.refetch()
       applyGlobalEvent({
         event,
         project: globalStore.project,
@@ -631,6 +689,12 @@ export function createServerSyncContextInner(serverSDK: ServerSDK) {
   })
 
   onMount(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== "visible" || activeSessionsQuery.isFetching) return
+      void activeSessionsQuery.refetch()
+    }
+    document.addEventListener("visibilitychange", onVisibilityChange)
+    onCleanup(() => document.removeEventListener("visibilitychange", onVisibilityChange))
     if (typeof requestAnimationFrame === "function") {
       eventFrame = requestAnimationFrame(() => {
         eventFrame = undefined

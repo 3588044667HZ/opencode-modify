@@ -100,6 +100,11 @@ public final class Launcher {
 
     Path project = Path.of(argv.get(0)).toAbsolutePath().normalize();
     Candidate ide = selectIde(project);
+    try {
+      ensureProjectModel(project, ide);
+    } catch (IOException e) {
+      fail("failed to create .idea project model at " + project + ": " + e.getMessage());
+    }
     Path ideaDir = ide.home();
 
     Path javaExe = ideaDir.resolve("jbr/bin/java.exe");
@@ -136,6 +141,8 @@ public final class Launcher {
     command.add("-Didea.log.path=" + sandbox.resolve("log"));
     command.add("-Didea.vendor.name=JetBrains");
     command.add("-Didea.paths.selector=" + pathsSelector(ide));
+    String platformPrefix = platformPrefix(ide);
+    if (platformPrefix != null) command.add("-Didea.platform.prefix=" + platformPrefix);
     command.add("-Dintellij.platform.runtime.repository.path=" + ideaDir.resolve("modules/module-descriptors.dat"));
     command.add("-Xbootclasspath/a:" + ideaDir.resolve("lib/nio-fs.jar"));
     command.add("-Djava.system.class.loader=com.intellij.util.lang.PathClassLoader");
@@ -184,6 +191,70 @@ public final class Launcher {
   }
 
   // ---- IDE 选择（冻结优先级；所有候选经 product-info.json + lib 校验） ----
+
+  private static void ensureProjectModel(Path project, Candidate ide) throws IOException {
+    Path idea = project.resolve(".idea");
+    if (Files.exists(idea)) return;
+    Files.createDirectories(idea);
+    String moduleName = "semantic-project";
+    Files.writeString(
+        idea.resolve("misc.xml"),
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<project version=\"4\" />\n",
+        StandardCharsets.UTF_8);
+    Files.writeString(
+        idea.resolve("modules.xml"),
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+            + "<project version=\"4\">\n"
+            + "  <component name=\"ProjectModuleManager\">\n"
+            + "    <modules>\n"
+            + "      <module fileurl=\"file://$PROJECT_DIR$/.idea/"
+            + moduleName
+            + ".iml\" filepath=\"$PROJECT_DIR$/.idea/"
+            + moduleName
+            + ".iml\" />\n"
+            + "    </modules>\n"
+            + "  </component>\n"
+            + "</project>\n",
+        StandardCharsets.UTF_8);
+    Files.writeString(
+        idea.resolve(moduleName + ".iml"),
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+            + "<module type=\""
+            + moduleType(ide)
+            + "\" version=\"4\">\n"
+            + "  <component name=\"NewModuleRootManager\" inherit-compiler-output=\"true\">\n"
+            + "    <exclude-output />\n"
+            + "    <content url=\"file://$MODULE_DIR$\" />\n"
+            + "    <orderEntry type=\"inheritedJdk\" />\n"
+            + "    <orderEntry type=\"sourceFolder\" forTests=\"false\" />\n"
+            + "  </component>\n"
+            + "</module>\n",
+        StandardCharsets.UTF_8);
+    Files.writeString(
+        idea.resolve(".gitignore"), "/workspace.xml\n/shelf/\n", StandardCharsets.UTF_8);
+    System.err.println("[semantic-launcher] created minimal .idea project model at " + idea);
+  }
+
+  private static String platformPrefix(Candidate ide) {
+    String code = ide.productCode();
+    if ("PY".equals(code) || "PC".equals(code)) return "Python";
+    if ("WS".equals(code)) return "WebStorm";
+    if ("CL".equals(code)) return "CLion";
+    if ("GO".equals(code)) return "GoLand";
+    if ("PS".equals(code)) return "PhpStorm";
+    if ("DB".equals(code)) return "DataGrip";
+    if ("RD".equals(code)) return "Rider";
+    if ("RM".equals(code)) return "RubyMine";
+    if ("AI".equals(code)) return "AndroidStudio";
+    return null;
+  }
+
+  private static String moduleType(Candidate ide) {
+    String code = ide.productCode();
+    if ("PY".equals(code) || "PC".equals(code)) return "PYTHON_MODULE";
+    if ("WS".equals(code)) return "WEB_MODULE";
+    return "JAVA_MODULE";
+  }
 
   private static Candidate selectIde(Path project) {
     for (String env : List.of(ENV_IDE_HOME, "IDEA_HOME", "IDEA_DIR")) {

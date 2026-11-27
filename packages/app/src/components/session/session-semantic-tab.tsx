@@ -2,7 +2,7 @@ import { Progress } from "@opencode-ai/ui/progress"
 import { ScrollView } from "@opencode-ai/ui/scroll-view"
 import { Button } from "@opencode-ai/ui/button"
 import { Tag } from "@opencode-ai/ui/v2/badge-v2"
-import type { SemanticStatusInfo } from "@opencode-ai/sdk/v2/client"
+import type { SemanticLogInfo, SemanticStatusInfo } from "@opencode-ai/sdk/v2/client"
 import { type Component, For, Show, createEffect, createMemo, onCleanup } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLanguage } from "@/context/language"
@@ -28,7 +28,18 @@ export const SessionSemanticTab: Component = () => {
     loading: boolean
     warming: boolean
     error?: string
-  }>({ loading: false, warming: false })
+    logsOpen: boolean
+    logsPaused: boolean
+    logsLoading: boolean
+    logs?: SemanticLogInfo
+    logsError?: string
+  }>({
+    loading: false,
+    warming: false,
+    logsOpen: false,
+    logsPaused: false,
+    logsLoading: false,
+  })
 
   const status = createMemo(() => state.local?.status)
   const active = createMemo(() => status() === "starting" || status() === "indexing")
@@ -80,6 +91,46 @@ export const SessionSemanticTab: Component = () => {
     }
   }
 
+  const loadLogs = async () => {
+    if (!sdk().directory || state.logsLoading) return
+    setState("logsLoading", true)
+    try {
+      const result = await sdk().client.semantic.logs()
+      if (result.data) {
+        setState("logs", result.data)
+        setState("logsError", undefined)
+        return
+      }
+      setState("logsError", errorMessage(result.error) ?? language.t("settings.semantic.logs.error"))
+    } catch (err) {
+      setState("logsError", errorMessage(err) ?? language.t("settings.semantic.logs.error"))
+    } finally {
+      setState("logsLoading", false)
+    }
+  }
+
+  const toggleLogs = () => {
+    const open = !state.logsOpen
+    setState("logsOpen", open)
+    if (open) void loadLogs()
+  }
+
+  const copyLogs = async () => {
+    const lines = state.logs?.lines
+    if (!lines?.length) return
+    const text = lines.map((line) => `[${formatTime(line.time)}] ${line.stream}: ${line.line}`).join("\n")
+    try {
+      await copyText(text)
+      showToast({ variant: "success", title: language.t("settings.semantic.logs.copied") })
+    } catch (err) {
+      showToast({
+        variant: "error",
+        title: language.t("common.requestFailed"),
+        description: errorMessage(err) ?? language.t("settings.semantic.logs.error"),
+      })
+    }
+  }
+
   const warmup = async () => {
     if (state.warming || active() || status() === "disabled") return
     setState("warming", true)
@@ -107,6 +158,10 @@ export const SessionSemanticTab: Component = () => {
     const directory = sdk().directory
     setState("local", undefined)
     setState("error", undefined)
+    setState("logs", undefined)
+    setState("logsError", undefined)
+    setState("logsOpen", false)
+    setState("logsPaused", false)
     if (directory) {
       void refresh()
       void loadConfig()
@@ -116,6 +171,25 @@ export const SessionSemanticTab: Component = () => {
   createEffect(() => {
     if (!active()) return
     const timer = setInterval(() => void refresh(), 2000)
+    onCleanup(() => clearInterval(timer))
+  })
+
+  let autoLogsForFailure = false
+  createEffect(() => {
+    const failed = status() === "failed"
+    if (!failed) {
+      autoLogsForFailure = false
+      return
+    }
+    if (autoLogsForFailure) return
+    autoLogsForFailure = true
+    setState("logsOpen", true)
+    void loadLogs()
+  })
+
+  createEffect(() => {
+    if (!state.logsOpen || state.logsPaused) return
+    const timer = setInterval(() => void loadLogs(), 2000)
     onCleanup(() => clearInterval(timer))
   })
 
@@ -206,6 +280,84 @@ export const SessionSemanticTab: Component = () => {
           )}
         </Show>
 
+        <div class="flex flex-col gap-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-12-regular text-text-weak">{language.t("settings.semantic.logs.title")}</div>
+            <div class="flex items-center gap-1">
+              <Button size="small" variant="ghost" onClick={toggleLogs}>
+                {state.logsOpen
+                  ? language.t("settings.semantic.logs.hide")
+                  : language.t("settings.semantic.logs.show")}
+              </Button>
+              <Show when={state.logsOpen}>
+                <Button
+                  size="small"
+                  variant="ghost"
+                  disabled={state.logsLoading}
+                  onClick={() => void loadLogs()}
+                >
+                  {language.t("settings.semantic.logs.refresh")}
+                </Button>
+                <Button
+                  size="small"
+                  variant="ghost"
+                  onClick={() => setState("logsPaused", !state.logsPaused)}
+                >
+                  {state.logsPaused
+                    ? language.t("settings.semantic.logs.resume")
+                    : language.t("settings.semantic.logs.pause")}
+                </Button>
+                <Button size="small" variant="ghost" onClick={() => void copyLogs()}>
+                  {language.t("settings.semantic.logs.copy")}
+                </Button>
+              </Show>
+            </div>
+          </div>
+          <Show when={state.logsOpen}>
+            <div class="rounded-md border border-border-weak-base bg-surface-base px-2 py-2 max-h-72 overflow-auto">
+              <Show when={state.logsError}>
+                {(message) => <div class="text-11-regular text-syntax-critical break-words">{message()}</div>}
+              </Show>
+              <Show when={!state.logsError}>
+                <Show
+                  when={state.logs?.lines.length}
+                  fallback={<div class="text-11-regular text-text-weak">{language.t("settings.semantic.logs.empty")}</div>}
+                >
+                  <For each={state.logs?.lines ?? []}>
+                    {(line) => (
+                      <div class="flex gap-2 text-11-regular leading-4 whitespace-pre-wrap break-words">
+                        <span class="shrink-0 text-text-weaker tabular-nums">{formatTime(line.time)}</span>
+                        <span
+                          class="shrink-0 text-text-weak"
+                          classList={{ "text-syntax-critical": line.stream === "stderr" }}
+                        >
+                          {line.stream}
+                        </span>
+                        <span class="min-w-0 break-all">{line.line}</span>
+                      </div>
+                    )}
+                  </For>
+                </Show>
+                <Show when={state.logs?.truncated}>
+                  <div class="mt-1 text-11-regular text-text-weaker">
+                    {language.t("settings.semantic.logs.truncated")}
+                  </div>
+                </Show>
+                <Show when={state.logs?.exitCode !== undefined || state.logs?.exitSignal !== undefined}>
+                  <div class="mt-1 flex gap-3 text-11-regular text-text-weak">
+                    <Show when={state.logs?.exitCode !== undefined}>
+                      <span>{language.t("settings.semantic.logs.exit")}: {state.logs?.exitCode}</span>
+                    </Show>
+                    <Show when={state.logs?.exitSignal !== undefined}>
+                      <span>{language.t("settings.semantic.logs.signal")}: {state.logs?.exitSignal}</span>
+                    </Show>
+                  </div>
+                </Show>
+              </Show>
+            </div>
+          </Show>
+        </div>
+
         <Show when={status() === "disabled"}>
           <div class="rounded-md border border-border-weak-base px-3 py-2.5 flex flex-col gap-1">
             <div class="text-12-medium text-text-strong">{language.t("settings.semantic.hint.disabled.title")}</div>
@@ -267,6 +419,25 @@ export const SessionSemanticTab: Component = () => {
   )
 }
 
+async function copyText(text: string) {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      return
+    }
+  } catch {}
+  const textarea = document.createElement("textarea")
+  textarea.value = text
+  textarea.setAttribute("readonly", "")
+  textarea.style.position = "fixed"
+  textarea.style.opacity = "0"
+  document.body.appendChild(textarea)
+  textarea.select()
+  const copied = document.execCommand("copy")
+  document.body.removeChild(textarea)
+  if (!copied) throw new Error("clipboard write failed")
+}
+
 function statusLabel(language: ReturnType<typeof useLanguage>, status: SemanticStatusInfo["status"] | undefined) {
   if (!status) return language.t("common.loading")
   if (status === "disabled") return language.t("settings.semantic.status.disabled")
@@ -275,6 +446,11 @@ function statusLabel(language: ReturnType<typeof useLanguage>, status: SemanticS
   if (status === "indexing") return language.t("settings.semantic.status.indexing")
   if (status === "ready") return language.t("settings.semantic.status.ready")
   return language.t("settings.semantic.status.failed")
+}
+
+function formatTime(time: number | string) {
+  const value = typeof time === "number" ? time : Number(time)
+  return new Date(Number.isFinite(value) ? value : Date.now()).toLocaleTimeString([], { hour12: false })
 }
 
 function errorMessage(value: unknown) {

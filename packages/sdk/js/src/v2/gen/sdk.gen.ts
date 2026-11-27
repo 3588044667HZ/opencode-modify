@@ -10,7 +10,7 @@ import type {
   AppLogResponses,
   AppSkillsErrors,
   AppSkillsResponses,
-  Auth as Auth3,
+  Auth as Auth4,
   AuthKeyActivateErrors,
   AuthKeyActivateResponses,
   AuthKeyAddErrors,
@@ -85,6 +85,14 @@ import type {
   FindTextResponses,
   FormatterStatusErrors,
   FormatterStatusResponses,
+  GlobalAuthLoginErrors,
+  GlobalAuthLoginResponses,
+  GlobalAuthLogoutErrors,
+  GlobalAuthLogoutResponses,
+  GlobalAuthRefreshErrors,
+  GlobalAuthRefreshResponses,
+  GlobalAuthSessionErrors,
+  GlobalAuthSessionResponses,
   GlobalConfigGetErrors,
   GlobalConfigGetResponses,
   GlobalConfigUpdateErrors,
@@ -144,6 +152,10 @@ import type {
   ProjectCurrentResponses,
   ProjectDirectoriesErrors,
   ProjectDirectoriesResponses,
+  ProjectDirectoryRegisterErrors,
+  ProjectDirectoryRegisterResponses,
+  ProjectDirectoryRemoveErrors,
+  ProjectDirectoryRemoveResponses,
   ProjectIcon,
   ProjectInitGitErrors,
   ProjectInitGitResponses,
@@ -184,6 +196,8 @@ import type {
   QuestionReplyErrors,
   QuestionReplyResponses,
   QuestionV2Reply,
+  SemanticLogsErrors,
+  SemanticLogsResponses,
   SemanticStatusErrors,
   SemanticStatusResponses,
   SemanticWarmupErrors,
@@ -622,7 +636,7 @@ export class Auth extends HeyApiClient {
   public set<ThrowOnError extends boolean = false>(
     parameters: {
       providerID: string
-      auth?: Auth3
+      auth?: Auth4
     },
     options?: Options<never, ThrowOnError>,
   ) {
@@ -1425,6 +1439,93 @@ export class Experimental extends HeyApiClient {
   }
 }
 
+export class Auth2 extends HeyApiClient {
+  /**
+   * Log in to the server
+   *
+   * Exchange the configured server username and password for a short-lived access token and rotating refresh token.
+   */
+  public login<ThrowOnError extends boolean = false>(
+    parameters?: {
+      username?: string
+      password?: string
+      deviceName?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "body", key: "username" },
+            { in: "body", key: "password" },
+            { in: "body", key: "deviceName" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<GlobalAuthLoginResponses, GlobalAuthLoginErrors, ThrowOnError>({
+      url: "/global/auth/login",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Refresh server tokens
+   *
+   * Rotate an access token and refresh token using a valid refresh token.
+   */
+  public refresh<ThrowOnError extends boolean = false>(
+    parameters?: {
+      refreshToken?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "body", key: "refreshToken" }] }])
+    return (options?.client ?? this.client).post<GlobalAuthRefreshResponses, GlobalAuthRefreshErrors, ThrowOnError>({
+      url: "/global/auth/refresh",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Log out of the server
+   *
+   * Revoke the current access token or the supplied refresh token.
+   */
+  public logout<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).post<GlobalAuthLogoutResponses, GlobalAuthLogoutErrors, ThrowOnError>({
+      url: "/global/auth/logout",
+      ...options,
+    })
+  }
+
+  /**
+   * Get token session
+   *
+   * Return metadata for the current bearer token.
+   */
+  public session<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).get<GlobalAuthSessionResponses, GlobalAuthSessionErrors, ThrowOnError>({
+      url: "/global/auth/session",
+      ...options,
+    })
+  }
+}
+
 export class Config extends HeyApiClient {
   /**
    * Get global configuration
@@ -1522,6 +1623,11 @@ export class Global extends HeyApiClient {
         ...params.headers,
       },
     })
+  }
+
+  private _auth?: Auth2
+  get auth(): Auth2 {
+    return (this._auth ??= new Auth2({ client: this.client }))
   }
 
   private _config?: Config
@@ -2400,7 +2506,7 @@ export class Formatter extends HeyApiClient {
   }
 }
 
-export class Auth2 extends HeyApiClient {
+export class Auth3 extends HeyApiClient {
   /**
    * Remove MCP OAuth
    *
@@ -2669,9 +2775,113 @@ export class Mcp extends HeyApiClient {
     })
   }
 
-  private _auth?: Auth2
-  get auth(): Auth2 {
-    return (this._auth ??= new Auth2({ client: this.client }))
+  private _auth?: Auth3
+  get auth(): Auth3 {
+    return (this._auth ??= new Auth3({ client: this.client }))
+  }
+}
+
+export class Directory extends HeyApiClient {
+  /**
+   * Remove a project directory registration
+   *
+   * Remove an explicitly registered absolute directory from a project.
+   */
+  public remove<ThrowOnError extends boolean = false>(
+    parameters: {
+      projectID: string
+      query_directory?: string
+      workspace?: string
+      body_directory?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "projectID" },
+            {
+              in: "query",
+              key: "query_directory",
+              map: "directory",
+            },
+            { in: "query", key: "workspace" },
+            {
+              in: "body",
+              key: "body_directory",
+              map: "directory",
+            },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).delete<
+      ProjectDirectoryRemoveResponses,
+      ProjectDirectoryRemoveErrors,
+      ThrowOnError
+    >({
+      url: "/project/{projectID}/directories",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Register a project directory
+   *
+   * Persist an explicit absolute directory for a project.
+   */
+  public register<ThrowOnError extends boolean = false>(
+    parameters: {
+      projectID: string
+      query_directory?: string
+      workspace?: string
+      body_directory?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "projectID" },
+            {
+              in: "query",
+              key: "query_directory",
+              map: "directory",
+            },
+            { in: "query", key: "workspace" },
+            {
+              in: "body",
+              key: "body_directory",
+              map: "directory",
+            },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ProjectDirectoryRegisterResponses,
+      ProjectDirectoryRegisterErrors,
+      ThrowOnError
+    >({
+      url: "/project/{projectID}/directories",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
   }
 }
 
@@ -2839,6 +3049,11 @@ export class Project extends HeyApiClient {
       ...options,
       ...params,
     })
+  }
+
+  private _directory?: Directory
+  get directory(): Directory {
+    return (this._directory ??= new Directory({ client: this.client }))
   }
 }
 
@@ -3508,6 +3723,36 @@ export class Provider extends HeyApiClient {
 }
 
 export class Semantic extends HeyApiClient {
+  /**
+   * Get semantic daemon logs
+   *
+   * Return the most recent semantic daemon stdout, stderr, and lifecycle lines for diagnostics.
+   */
+  public logs<ThrowOnError extends boolean = false>(
+    parameters?: {
+      directory?: string
+      workspace?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "directory" },
+            { in: "query", key: "workspace" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<SemanticLogsResponses, SemanticLogsErrors, ThrowOnError>({
+      url: "/semantic/logs",
+      ...options,
+      ...params,
+    })
+  }
+
   /**
    * Get semantic engine status
    *

@@ -255,6 +255,7 @@ describe("semantic manager", () => {
         expect(statuses[0]).toBe("starting")
         expect(statuses).toContain("indexing")
         expect(statuses.at(-1)).toBe("ready")
+        expect((yield* semantic.logs()).lines.some((line) => line.line.includes("starting semantic daemon"))).toBe(true)
 
         const result = yield* semantic.readView({ file: "engine.ts", view: "entry" })
         expect(result).toEqual(SAMPLE_RESULT)
@@ -782,6 +783,7 @@ describe("semantic manager failure retry", () => {
           )
           expect(failed.error).toContain("exited with code 3")
           expect(yield* countLines(marker)).toBe(1)
+          expect((yield* semantic.logs()).lines.some((line) => line.line.includes("daemon exited code=3"))).toBe(true)
 
           // 冷却期内：请求只报告 failed，不重新 spawn。
           const error = yield* semantic.readView({ file: "engine.ts", view: "entry" }).pipe(Effect.flip)

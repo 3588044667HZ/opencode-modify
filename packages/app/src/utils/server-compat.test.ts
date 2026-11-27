@@ -53,6 +53,12 @@ function setup(
 }
 
 describe("createCompatibleApi", () => {
+  test("reads V1 project directories from the project directory endpoint", async () => {
+    const { api, requests } = setup("v1")
+
+    expect(await api.project.directories({ projectID: "global" })).toEqual([])
+    expect(requests[0]?.url).toContain("/project/global/directories")
+  })
   /*
   test("routes V1 archive through the legacy session update", async () => {
     const { api, requests } = setup("v1")

@@ -135,6 +135,7 @@ export const authorizationRouterMiddleware = HttpRouter.middleware()(
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest
         const url = new URL(request.url, "http://localhost")
+        if (request.method === "OPTIONS") return yield* effect
         if (ServerTokenAuth.isPublicAuthPath(request.method, url.pathname)) return yield* effect
         if (isPublicUIPath(request.method, url.pathname)) return yield* effect
         const accessToken = accessTokenFromRequest(request)
@@ -155,6 +156,7 @@ export const authorizationLayer = Layer.effect(
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest
         const url = new URL(request.url, "http://localhost")
+        if (request.method === "OPTIONS") return yield* effect
         if (ServerTokenAuth.isPublicAuthPath(request.method, url.pathname)) return yield* effect
         const accessToken = accessTokenFromRequest(request)
         if (accessToken) return yield* validateToken(effect, accessToken)
@@ -175,6 +177,7 @@ export const ptyConnectAuthorizationLayer = Layer.effect(
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest
         const url = new URL(request.url, "http://localhost")
+        if (request.method === "OPTIONS") return yield* effect
         if (hasPtyConnectTicketURL(url)) return yield* effect
         const accessToken = accessTokenFromRequest(request)
         if (accessToken) return yield* validateToken(effect, accessToken)

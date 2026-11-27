@@ -25,6 +25,7 @@ import { usePlatform } from "@/context/platform"
 import { ServerConnection } from "@/context/server"
 import { useServerSDK } from "@/context/server-sdk"
 import { agentTeamsHref, type AgentTeamsView } from "@/utils/session-route"
+import { clearSessionRevert, interruptSession, stageSessionRevert } from "@/utils/session-revert"
 
 export type SessionCommandContext = {
   navigateMessageByOffset: (offset: number) => void
@@ -395,14 +396,12 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
     if (!message) return
     const parts = sync().data.part[message.id]
 
-    if (sync().data.session_working(sessionID)) {
-      await session.interrupt({ sessionID }).catch(() => {})
-    }
+    await interruptSession(session, sessionID)
 
     await runCommand({
       owner,
       prompt: promptSession,
-      request: () => session.revert.stage({ sessionID, messageID: message.id }),
+      request: () => stageSessionRevert(session, { sessionID, messageID: message.id }),
       updatePrompt: (promptSession) => {
         if (parts) promptSession.set(extractPromptFromParts(parts, { directory }))
       },
@@ -424,11 +423,12 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
     const boundary = messages.findIndex((message) => message.id === revertMessageID)
     if (boundary < 0) return
     const next = messages[boundary + 1]
+    await interruptSession(session, sessionID)
     if (!next) {
       await runCommand({
         owner,
         prompt: promptSession,
-        request: () => session.revert.clear({ sessionID }),
+        request: () => clearSessionRevert(session, { sessionID }),
         updatePrompt: (promptSession) => promptSession.reset(),
         updateViewport: () => setActiveMessage(messages.at(-1)),
       })
@@ -438,7 +438,7 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
     await runCommand({
       owner,
       prompt: promptSession,
-      request: () => session.revert.stage({ sessionID, messageID: next.id }),
+      request: () => stageSessionRevert(session, { sessionID, messageID: next.id }),
       updatePrompt: () => undefined,
       updateViewport: () => setActiveMessage(messages[boundary]),
     })

@@ -7,6 +7,7 @@ import { TextInputV2 } from "@opencode-ai/ui/v2/text-input-v2"
 import { useDialog } from "@opencode-ai/ui/context/dialog"
 import { useLanguage } from "@/context/language"
 import { usePlatform } from "@/context/platform"
+import { useServerSDK } from "@/context/server-sdk"
 import { useUpdaterAction } from "../updater-action"
 import { useSettings } from "@/context/settings"
 import { ExternalLink } from "../external-link"
@@ -522,6 +523,50 @@ export const SettingsGeneralV2: Component<{
   )
 
   // We can probably remove this, right?
+  const serverSDK = useServerSDK()
+
+  const [serverHealth] = createResource(async () => {
+    try {
+      const result = await serverSDK().client.global.health()
+      const data: unknown = result.data
+      if (typeof data !== "object" || data === null) return
+      const record = data as Record<string, unknown>
+      return {
+        version: typeof record.version === "string" ? record.version : undefined,
+        build: typeof record.build === "string" ? record.build : undefined,
+        buildTime: typeof record.buildTime === "string" ? record.buildTime : undefined,
+      }
+    } catch {
+      return
+    }
+  })
+
+  const BuildSection = () => (
+    <div class="settings-v2-section">
+      <h3 class="settings-v2-section-title">{language.t("settings.general.section.build")}</h3>
+      <SettingsListV2>
+        <SettingsRowV2
+          title={language.t("settings.general.row.serverBuild.title")}
+          description={serverHealth()?.build ?? language.t("settings.general.build.unavailable")}
+        >
+          <div class="flex flex-col items-end gap-1 text-right">
+            <span class="text-12-regular text-text-weak">v{serverHealth()?.version ?? "unknown"}</span>
+            <span class="text-11-regular text-text-weaker">{formatBuildTime(serverHealth()?.buildTime, serverHealth()?.build)}</span>
+          </div>
+        </SettingsRowV2>
+        <SettingsRowV2
+          title={language.t("settings.general.row.clientBuild.title")}
+          description={import.meta.env.OPENCODE_BUILD_ID ?? "local"}
+        >
+          <div class="flex flex-col items-end gap-1 text-right">
+            <span class="text-12-regular text-text-weak">v{platform.version ?? "unknown"}</span>
+            <span class="text-11-regular text-text-weaker">{formatBuildTime(import.meta.env.OPENCODE_BUILD_TIME, import.meta.env.OPENCODE_BUILD_ID)}</span>
+          </div>
+        </SettingsRowV2>
+      </SettingsListV2>
+    </div>
+  )
+
   const DisplaySection = () => (
     <Show when={desktop()}>
       <div class="settings-v2-section">
@@ -571,7 +616,19 @@ export const SettingsGeneralV2: Component<{
         <DisplaySection />
 
         <AdvancedSection />
+
+        <BuildSection />
       </div>
     </>
   )
+}
+function formatBuildTime(buildTime: string | undefined, buildId: string | undefined) {
+  if (buildTime) {
+    const date = new Date(buildTime)
+    if (!Number.isNaN(date.getTime())) return date.toLocaleString()
+  }
+  if (!buildId || buildId === "local") return buildId ?? "unknown"
+  const match = /^(\d{2})(\d{2})(\d{2})-(\d{2})(\d{2})/.exec(buildId)
+  if (!match) return buildId
+  return `${2000 + Number(match[1])}-${match[2]}-${match[3]} ${match[4]}:${match[5]}`
 }

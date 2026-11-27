@@ -11,6 +11,7 @@ type Driver = {
 }
 
 export type DraftStore = AsyncStorage & { putBlob(blob: Blob): Promise<BlobReference> }
+const MAX_DRAFT_CHARS = 8 * 1024 * 1024
 const urls = new Map<string, string>()
 
 function blobUrl(id: string, blob: Blob) {
@@ -89,9 +90,15 @@ export function createDraftStore(driver: Driver): DraftStore {
   return {
     getItem: async (key) => {
       const value = await driver.get(key)
-      return value === null ? null : JSON.stringify(await decode(JSON.parse(value)))
+      if (value === null) return null
+      if (value.length > MAX_DRAFT_CHARS) {
+        await driver.remove(key)
+        return null
+      }
+      return JSON.stringify(await decode(JSON.parse(value)))
     },
     setItem: async (key, value) => {
+      if (value.length > MAX_DRAFT_CHARS) return
       const version = (versions.get(key) ?? 0) + 1
       versions.set(key, version)
       const encoded = JSON.stringify(await encode(JSON.parse(value)))

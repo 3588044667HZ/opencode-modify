@@ -80,7 +80,49 @@ describe("active session query", () => {
     expect(await queryClient.fetchQuery(options)).toEqual({ ses_running: { type: "running" } })
     expect(calls).toBe(1)
     expect(options.enabled).toBe(true)
+    expect(options.refetchInterval).toBe(10_000)
     expect([...options.queryKey]).toEqual([ServerScope.local, "activeSessions"])
+  })
+
+  test("clears statuses that disappeared from the active session list", () => {
+    const session = createServerSession({} as OpencodeClient)
+    session.set("session_status", "ses_stale", { type: "busy" })
+
+    seedActiveSessionStatuses(session, {}, true)
+
+    expect(session.data.session_status.ses_stale).toEqual({ type: "idle" })
+    expect(session.data.session_working("ses_stale")).toBe(false)
+  })
+
+  test("promotes an idle status back to busy when the server reports a running session", () => {
+    const session = createServerSession({} as OpencodeClient)
+    session.set("session_status", "ses_resumed", { type: "idle" })
+
+    seedActiveSessionStatuses(session, { ses_resumed: { type: "running" } })
+
+    expect(session.data.session_status.ses_resumed).toEqual({ type: "busy" })
+    expect(session.data.session_working("ses_resumed")).toBe(true)
+  })
+
+  test("keeps statuses that were written after the poll started", () => {
+    const session = createServerSession({} as OpencodeClient)
+    const startedAt = Date.now()
+    session.set("session_status", "ses_live", { type: "busy" })
+
+    seedActiveSessionStatuses(session, {}, true, { startedAt })
+
+    expect(session.data.session_status.ses_live).toEqual({ type: "busy" })
+  })
+
+  test("only clears statuses from directories covered by the poll", () => {
+    const session = createServerSession({} as OpencodeClient)
+    session.set("session_status", "ses_a", { type: "busy" })
+    session.set("session_status", "ses_b", { type: "busy" })
+
+    seedActiveSessionStatuses(session, {}, true, { clearable: (sessionID) => sessionID === "ses_a" })
+
+    expect(session.data.session_status.ses_a).toEqual({ type: "idle" })
+    expect(session.data.session_status.ses_b).toEqual({ type: "busy" })
   })
 
   test("does not overwrite statuses already written by events", () => {

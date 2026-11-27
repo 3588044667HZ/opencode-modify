@@ -48,7 +48,11 @@ export const { use: useProject, provider: ProjectProvider } = createSimpleContex
         setStore("instance", "path", reconcile(instancePath.data || defaultPath))
         setStore("project", "id", project.data?.id)
         setStore("project", "worktree", project.data?.worktree)
-        setStore("project", "mainDir", directories?.data?.findLast((item) => item.strategy === undefined)?.directory)
+        setStore(
+          "project",
+          "mainDir",
+          directories?.data?.findLast((item) => item.strategy === undefined && item.type !== "registered")?.directory,
+        )
       })
     }
 

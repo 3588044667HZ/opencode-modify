@@ -12,6 +12,7 @@ import type {
   PromptInputV2PersistedState,
   PromptInputV2Suggestion,
 } from "./types"
+import { MAX_PROMPT_TEXT_CHARS } from "./limits"
 import {
   createPromptInputV2InteractionState,
   transitionPromptInputV2,
@@ -46,6 +47,7 @@ export type PromptInputV2ViewConfig = {
   }
   onKeyDown?: (event: KeyboardEvent) => void
   onPaste?: (event: ClipboardEvent) => void
+  onLimitReached?: (length: number) => void
   onDrop?: (event: DragEvent) => void
 }
 
@@ -342,6 +344,10 @@ export function createPromptInputV2Controller(input: {
     },
     restoreFocus,
     onInput(value: string, prompt?: PromptInputV2PersistedState["prompt"], cursor?: number) {
+      if (value.length > MAX_PROMPT_TEXT_CHARS) {
+        input.view.onLimitReached?.(value.length)
+        return
+      }
       if (prompt) draft.setPrompt(prompt, cursor)
       dispatch({ type: "input.changed", value, persist: !prompt })
     },
@@ -377,17 +383,22 @@ export function createPromptInputV2Controller(input: {
     },
     onPaste(event: ClipboardEvent) {
       const clipboard = event.clipboardData
+      const text = clipboard?.getData("text/plain")
       if (
         attachments &&
-        (Array.from(clipboard?.items ?? []).some((item) => item.kind === "file") || !clipboard?.getData("text/plain"))
+        (Array.from(clipboard?.items ?? []).some((item) => item.kind === "file") || !text)
       ) {
         void attachments.handlePaste(event)
         return
       }
       input.view.onPaste?.(event)
       if (event.defaultPrevented) return
-      const text = clipboard?.getData("text/plain")
       if (!text) return
+      if (text.length > MAX_PROMPT_TEXT_CHARS) {
+        event.preventDefault()
+        input.view.onLimitReached?.(text.length)
+        return
+      }
       event.preventDefault()
       if (typeof document.execCommand === "function" && document.execCommand("insertText", false, text)) return
       const target = event.currentTarget

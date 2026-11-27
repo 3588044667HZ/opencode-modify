@@ -9,7 +9,13 @@ export const Device = Schema.Struct({
 
 export const HealthGroup = HttpApiGroup.make("server.health").add(
   HttpApiEndpoint.get("health.get", "/api/health", {
-    success: Schema.Struct({ healthy: Schema.Literal(true), device: Device }),
+    success: Schema.Struct({
+      healthy: Schema.Literal(true),
+      version: Schema.optional(Schema.String),
+      build: Schema.optional(Schema.String),
+      buildTime: Schema.optional(Schema.String),
+      device: Device,
+    }),
   }).annotateMerge(
     OpenApi.annotations({
       identifier: "v2.health.get",

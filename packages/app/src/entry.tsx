@@ -55,6 +55,42 @@ const setStorage = (key: string, value: string | null) => {
 const readDefaultServerUrl = () => getStorage(DEFAULT_SERVER_URL_KEY)
 const writeDefaultServerUrl = (url: string | null) => setStorage(DEFAULT_SERVER_URL_KEY, url)
 
+const SHELL_SERVER_STORAGE_KEY = "opencode.shell-server.v1"
+
+const readShellServer = (storage: Storage) => {
+  try {
+    const value = JSON.parse(storage.getItem(SHELL_SERVER_STORAGE_KEY) ?? "null") as unknown
+    if (!value || typeof value !== "object" || !("http" in value)) return
+    const server = value as ServerConnection.Http
+    if (server.type !== "http" || !server.http?.url) return
+    return server
+  } catch {
+    return
+  }
+}
+
+const readStoredShellServer = () => {
+  if (typeof localStorage === "object") {
+    const server = readShellServer(localStorage)
+    if (server) return server
+  }
+  if (typeof sessionStorage === "object") return readShellServer(sessionStorage)
+}
+
+const writeStoredShellServer = (server: ServerConnection.Http) => {
+  const value = JSON.stringify(server)
+  if (typeof localStorage === "object") {
+    try {
+      localStorage.setItem(SHELL_SERVER_STORAGE_KEY, value)
+    } catch {}
+  }
+  if (typeof sessionStorage === "object") {
+    try {
+      sessionStorage.setItem(SHELL_SERVER_STORAGE_KEY, value)
+    } catch {}
+  }
+}
+
 const notify: Platform["notify"] = async (title, description, onClick) => {
   if (!("Notification" in window)) return
 
@@ -121,20 +157,24 @@ const getShellServer = (): ServerConnection.Http | undefined => {
   if (typeof location === "undefined") return
   const params = new URLSearchParams(location.search)
   const value = params.get("server")
-  if (!value) return
+  if (!value) return readStoredShellServer()
   const url = (/^https?:\/\//i.test(value) ? value : `http://${value}`).replace(/\/+$/, "")
   try {
     new URL(url)
   } catch {
     return
   }
-  return {
+  const stored = readStoredShellServer()
+  const server: ServerConnection.Http = {
     type: "http",
     http: {
+      ...(stored?.http.url === url ? stored.http : {}),
       url,
       ...(authFromToken(params.get("auth_token")) ?? {}),
     },
   }
+  writeStoredShellServer(server)
+  return server
 }
 
 const getDefaultUrl = () => {

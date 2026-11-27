@@ -4,6 +4,7 @@ import { createStore } from "solid-js/store"
 import { createPromptAttachmentsCore } from "@/components/prompt-input/attachments"
 import { createPromptState } from "@/context/prompt"
 import { createPromptInputV2Attachments } from "../../session-ui/src/v2/components/prompt-input/attachments"
+import { MAX_PROMPT_TEXT_CHARS } from "../../session-ui/src/v2/components/prompt-input/limits"
 import type { PromptInputV2Prompt } from "../../session-ui/src/v2/components/prompt-input/types"
 
 describe("prompt attachment session ownership", () => {
@@ -166,6 +167,44 @@ test("rejects desktop duplicates and keeps changed files in the V2 prompt store"
     ])
     expect(state.prompt).toHaveLength(4)
     expect(duplicates).toHaveLength(3)
+    dispose()
+  })
+})
+
+test("rejects oversized text paste in the V2 attachment path", async () => {
+  await createRoot(async (dispose) => {
+    const [state, setState] = createStore({ prompt: [] as PromptInputV2Prompt })
+    let warned = false
+    const attachments = createPromptInputV2Attachments({
+      capture: () => ({
+        current: () => state.prompt,
+        cursor: () => 0,
+        set: (prompt) => setState("prompt", prompt),
+      }),
+      editor: () => document.createElement("div"),
+      focusEditor: () => undefined,
+      addPart: () => {
+        throw new Error("oversized paste must not reach the prompt")
+      },
+      setDraggingType: () => undefined,
+      directory: () => "/",
+      isDialogActive: () => false,
+      warn: () => {
+        warned = true
+      },
+      duplicate: () => undefined,
+      onError: () => undefined,
+    })
+    const event = {
+      clipboardData: { items: [], getData: () => "x".repeat(MAX_PROMPT_TEXT_CHARS + 1) },
+      preventDefault: () => undefined,
+      stopPropagation: () => undefined,
+    } as unknown as ClipboardEvent
+
+    await attachments.handlePaste(event)
+
+    expect(warned).toBe(true)
+    expect(state.prompt).toHaveLength(0)
     dispose()
   })
 })

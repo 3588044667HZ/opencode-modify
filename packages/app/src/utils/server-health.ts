@@ -6,7 +6,19 @@ import { Accessor, createEffect, onCleanup } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 
 export type ServerDevice = { name: string; platform: string; hostname?: string }
-export type ServerHealth = { healthy: boolean; version?: string; device?: ServerDevice }
+export type ServerHealth = {
+  healthy: boolean
+  version?: string
+  build?: string
+  buildTime?: string
+  device?: ServerDevice
+}
+
+export function formatBuildTime(value: string | undefined) {
+  if (!value || value === "local") return value
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
+}
 
 interface CheckServerHealthOptions {
   timeoutMs?: number
@@ -97,9 +109,22 @@ export async function checkServerHealth(
     })
       .health.get({ signal })
       .then((x) => {
-        const device = (x as { device?: ServerDevice }).device
+        const metadata = x as {
+          version?: string
+          build?: string
+          buildTime?: string
+          device?: ServerDevice
+        }
         return typeof x.healthy === "boolean"
-          ? { data: { healthy: x.healthy, version: x.version, ...(device ? { device } : {}) } }
+          ? {
+              data: {
+                healthy: x.healthy,
+                ...(metadata.version ? { version: metadata.version } : {}),
+                ...(metadata.build ? { build: metadata.build } : {}),
+                ...(metadata.buildTime ? { buildTime: metadata.buildTime } : {}),
+                ...(metadata.device ? { device: metadata.device } : {}),
+              },
+            }
           : { error: new Error("Invalid health response") }
       })
       .catch((error) => ({ error }))
@@ -113,6 +138,8 @@ export async function checkServerHealth(
         return {
           healthy: x.data?.healthy === true,
           ...(x.data?.version ? { version: x.data.version } : {}),
+          ...(x.data?.build ? { build: x.data.build } : {}),
+          ...(x.data?.buildTime ? { buildTime: x.data.buildTime } : {}),
           ...(x.data?.device ? { device: x.data.device } : {}),
         }
       })

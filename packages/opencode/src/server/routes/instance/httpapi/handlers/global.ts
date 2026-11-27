@@ -4,7 +4,7 @@ import { EffectBridge } from "@/effect/bridge"
 import { EventV2 } from "@opencode-ai/core/event"
 import { Installation } from "@/installation"
 import { disposeAllInstancesAndEmitGlobalDisposed } from "@/server/global-lifecycle"
-import { InstallationBuild, InstallationVersion } from "@opencode-ai/core/installation/version"
+import { InstallationBuild, InstallationBuildTime, InstallationVersion } from "@opencode-ai/core/installation/version"
 import { device } from "@opencode-ai/server/device"
 import { Effect, Queue, Redacted } from "effect"
 import { HttpServerRequest } from "effect/unstable/http"
@@ -17,6 +17,12 @@ import * as Sse from "effect/unstable/encoding/Sse"
 import { RootHttpApi } from "../api"
 import { AuthLoginInput, GlobalUpgradeInput } from "../groups/global"
 
+function buildTimeFromBuildId(build: string) {
+  const match = /^(\d{2})(\d{2})(\d{2})-(\d{2})(\d{2})/.exec(build)
+  if (!match) return undefined
+  const date = new Date(2000 + Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]), Number(match[5]))
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString()
+}
 function toSession(session: ServerTokenAuth.TokenSession) {
   return {
     id: session.id,
@@ -139,7 +145,14 @@ export const globalHandlers = HttpApiBuilder.group(RootHttpApi, "global", (handl
     })
 
     const health = Effect.fn("GlobalHttpApi.health")(function* () {
-      return { healthy: true as const, version: InstallationVersion, build: InstallationBuild, device: device() }
+      const buildTime = InstallationBuildTime === "local" ? buildTimeFromBuildId(InstallationBuild) : InstallationBuildTime
+      return {
+        healthy: true as const,
+        version: InstallationVersion,
+        build: InstallationBuild,
+        ...(buildTime === undefined ? {} : { buildTime }),
+        device: device(),
+      }
     })
 
     const event = Effect.fn("GlobalHttpApi.event")(function* () {

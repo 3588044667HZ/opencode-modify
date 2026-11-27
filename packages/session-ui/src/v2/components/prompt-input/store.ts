@@ -9,6 +9,7 @@ import type {
   PromptInputV2PersistedState,
   PromptInputV2Prompt,
 } from "./types"
+import { MAX_PROMPT_TEXT_CHARS } from "./limits"
 
 export type PromptInputV2StoreTuple = [
   Store<PromptInputV2PersistedState> | Accessor<Store<PromptInputV2PersistedState>>,
@@ -30,15 +31,19 @@ export function createPromptInputV2Store(input: PromptInputV2StoreInput) {
       return store()
     },
     setPrompt(prompt: PromptInputV2Prompt, cursor?: number) {
+      if (promptLength(prompt) > MAX_PROMPT_TEXT_CHARS) return false
       batch(() => {
         setStore()("prompt", prompt)
         if (cursor !== undefined) setStore()("cursor", cursor)
       })
     },
     setCursor(cursor: number) {
-      setStore()("cursor", cursor)
+      const next = Math.max(0, Math.min(cursor, promptLength(store().prompt)))
+      if (store().cursor === next) return
+      setStore()("cursor", next)
     },
     setText(content: string) {
+      if (content.length > MAX_PROMPT_TEXT_CHARS) return false
       batch(() => {
         setStore()("prompt", (prompt) => [
           { type: "text", content, start: 0, end: content.length },
@@ -48,6 +53,7 @@ export function createPromptInputV2Store(input: PromptInputV2StoreInput) {
       })
     },
     addText(content: string) {
+      if (promptLength(store().prompt) + content.length > MAX_PROMPT_TEXT_CHARS) return false
       const cursor = store().cursor ?? promptLength(store().prompt)
       batch(() => {
         setStore()("prompt", (prompt) => insertText(prompt, cursor, content))

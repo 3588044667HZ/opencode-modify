@@ -11,10 +11,14 @@ export const semanticHandlers = HttpApiBuilder.group(InstanceHttpApi, "semantic"
       return yield* semantic.status()
     })
 
+    const logs = Effect.fn("SemanticHttpApi.logs")(function* () {
+      return yield* semantic.logs()
+    })
+
     const warmup = Effect.fn("SemanticHttpApi.warmup")(function* () {
       return yield* semantic.warmup()
     })
 
-    return handlers.handle("status", status).handle("warmup", warmup)
+    return handlers.handle("status", status).handle("logs", logs).handle("warmup", warmup)
   }),
 )

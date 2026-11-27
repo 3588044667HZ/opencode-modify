@@ -3,6 +3,7 @@ interface ImportMetaEnv {
   readonly VITE_OPENCODE_SERVER_PORT: string
   readonly VITE_OPENCODE_CHANNEL?: "dev" | "beta" | "prod"
   readonly OPENCODE_BUILD_ID?: string
+  readonly OPENCODE_BUILD_TIME?: string
 
   readonly VITE_SENTRY_DSN?: string
   readonly VITE_SENTRY_ENVIRONMENT?: string

@@ -384,6 +384,11 @@ export function usePromptInputV2Controller(props: PromptInputV2ControllerProps):
     },
     view: {
       placeholder: designPlaceholder,
+      onLimitReached: () =>
+        showToast({
+          title: language.t("prompt.toast.pasteTooLarge.title"),
+          description: language.t("prompt.toast.pasteTooLarge.description"),
+        }),
       get agent() {
         return props.controls.agents.visible && props.controls.agents.options.length > 0
           ? {

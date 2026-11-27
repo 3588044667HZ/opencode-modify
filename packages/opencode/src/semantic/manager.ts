@@ -10,7 +10,9 @@ import { createHash } from "crypto"
 import fs from "node:fs/promises"
 import os from "os"
 import path from "path"
+import type { Readable } from "node:stream"
 import * as Client from "./client"
+import { LogBuffer, type LogLine } from "./log-buffer"
 import { Ide } from "./ide"
 import * as Protocol from "./protocol"
 
@@ -28,9 +30,18 @@ export interface StatusInfo {
   readonly error?: string
 }
 
+export interface LogsInfo {
+  readonly lines: LogLine[]
+  readonly truncated: boolean
+  readonly updatedAt: number
+  readonly exitCode?: number
+  readonly exitSignal?: string
+}
+
 export interface Interface {
   readonly init: () => Effect.Effect<void>
   readonly status: () => Effect.Effect<StatusInfo>
+  readonly logs: () => Effect.Effect<LogsInfo>
   readonly warmup: () => Effect.Effect<StatusInfo>
   readonly readView: (input: Protocol.ReadViewRequest) => Effect.Effect<Protocol.ReadViewResult, Protocol.SemanticError>
   readonly blastRadius: (input: Protocol.BlastRadiusRequest) => Effect.Effect<Protocol.BlastRadiusResult, Protocol.SemanticError>
@@ -75,6 +86,9 @@ interface State {
   client?: Client.Client
   child?: Process.Child
   spawned: boolean
+  readonly logBuffer: LogBuffer
+  exitCode?: number
+  exitSignal?: string
 }
 
 const layer = Layer.effect(
@@ -102,6 +116,7 @@ const layer = Layer.effect(
     // 复用的守护只断开连接。清理必须发生在重置为可重试之前。
     const markFailed = (s: State, message: string) =>
       Effect.gen(function* () {
+        s.logBuffer.append("system", `failed: ${message}`)
         s.status = "failed"
         s.progress = 0
         s.phase = undefined
@@ -136,6 +151,7 @@ const layer = Layer.effect(
               catch: Protocol.toSemanticError,
             }).pipe(Effect.catch(() => Effect.succeed(undefined)))
             if (existing) {
+              s.logBuffer.append("system", "reusing existing semantic daemon")
               yield* Effect.logInfo("reusing existing daemon", { locator: s.locator.path })
               return existing
             }
@@ -155,15 +171,17 @@ const layer = Layer.effect(
                 : { SEMANTIC_IDE_HOME: daemonIdeHome }),
               ...(s.jdkHome === undefined || s.jdkHome === "" ? {} : { SEMANTIC_JDK_HOME: s.jdkHome }),
             }
+            s.logBuffer.append("system", "starting semantic daemon")
             const child = Process.spawn([...s.command, s.directory, s.locator.path], {
               cwd: s.directory,
               stdin: "ignore",
-              stdout: "ignore",
-              stderr: "ignore",
+              stdout: "pipe",
+              stderr: "pipe",
               env: Object.keys(env).length === 0 ? undefined : env,
             })
             s.child = child
             s.spawned = true
+            attachLogs(s, child)
             return yield* waitForClient(child, s.locator.path)
           }),
         )
@@ -220,6 +238,8 @@ const layer = Layer.effect(
         s.phase = undefined
         s.current = undefined
         s.error = undefined
+        s.exitCode = undefined
+        s.exitSignal = undefined
         yield* supervise(s).pipe(Effect.forkIn(s.scope), Effect.asVoid)
       })
 
@@ -304,14 +324,17 @@ const layer = Layer.effect(
           status: "idle",
           progress: 0,
           spawned: false,
+          logBuffer: new LogBuffer(),
         }
         if (semantic?.enabled !== true) {
+          s.logBuffer.append("system", "semantic engine disabled")
           s.status = "disabled"
           return s
         }
         if (command.length === 0) {
           s.status = "failed"
           s.error = plan && !plan.ok ? plan.error : "semantic.command is not configured"
+          s.logBuffer.append("system", s.error)
           s.failureAt = Date.now()
           yield* publish(s)
           return s
@@ -352,6 +375,15 @@ const layer = Layer.effect(
       return snapshot(yield* InstanceState.get(state))
     })
 
+    const logs = Effect.fn("Semantic.logs")(function* () {
+      const s = yield* InstanceState.get(state)
+      return {
+        ...s.logBuffer.snapshot(),
+        ...(s.exitCode === undefined ? {} : { exitCode: s.exitCode }),
+        ...(s.exitSignal === undefined ? {} : { exitSignal: s.exitSignal }),
+      }
+    })
+
     // 手动预热入口：只触发惰性拉起（fire-and-forget），立即返回触发后的快照；
     // 后续进度由 supervise 发布的 semantic.indexing 事件接管。
     const warmup = Effect.fn("Semantic.warmup")(function* () {
@@ -390,9 +422,50 @@ const layer = Layer.effect(
       return yield* dispatch(s, "verify_test", (client) => client.verifyTest(input))
     })
 
-    return Service.of({ init, status, warmup, readView, blastRadius, editBatch, editTransaction, projectMap, verifyTest })
+    return Service.of({ init, status, logs, warmup, readView, blastRadius, editBatch, editTransaction, projectMap, verifyTest })
   }),
 )
+
+function attachLogs(s: State, child: Process.Child) {
+  s.logBuffer.append("system", `spawned pid=${child.pid ?? "unknown"}`)
+
+  const capture = (stream: "stdout" | "stderr", input: Readable | null) => {
+    if (!input) {
+      s.logBuffer.append("system", `${stream} unavailable`)
+      return
+    }
+    let pending = ""
+    const flush = () => {
+      if (!pending) return
+      s.logBuffer.append(stream, pending)
+      pending = ""
+    }
+    input.setEncoding("utf8")
+    input.on("data", (chunk: string | Buffer) => {
+      pending += typeof chunk === "string" ? chunk : chunk.toString("utf8")
+      const lines = pending.split(/\r?\n/)
+      pending = lines.pop() ?? ""
+      for (const line of lines) {
+        if (line.length > 0) s.logBuffer.append(stream, line)
+      }
+    })
+    input.on("end", flush)
+    input.on("error", (error) => {
+      s.logBuffer.append("system", `${stream} error: ${error instanceof Error ? error.message : String(error)}`)
+    })
+  }
+
+  capture("stdout", child.stdout)
+  capture("stderr", child.stderr)
+  child.once("exit", (code, signal) => {
+    s.exitCode = code ?? undefined
+    s.exitSignal = signal ?? undefined
+    s.logBuffer.append("system", `daemon exited code=${code ?? "null"} signal=${signal ?? "null"}`)
+  })
+  child.once("error", (error) => {
+    s.logBuffer.append("system", `daemon process error: ${error instanceof Error ? error.message : String(error)}`)
+  })
+}
 
 const waitForClient = (child: Process.Child | undefined, locatorPath: string) =>
   Effect.gen(function* () {

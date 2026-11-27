@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { createStore } from "solid-js/store"
 import type { PromptInputV2PersistedState } from "./types"
+import { MAX_PROMPT_TEXT_CHARS } from "./limits"
 import { createPromptInputV2Store } from "./store"
 
 function createPromptStore() {
@@ -103,6 +104,26 @@ describe("prompt input v2 store", () => {
     expect(prompt.state.context.items).toEqual([])
     expect(prompt.state.prompt).toEqual([{ type: "text", content: "old", start: 0, end: 3 }])
     expect(prompt.state.model).toBeUndefined()
+  })
+
+  test("rejects prompt text above the limit without mutating the store", () => {
+    const prompt = createPromptStore()
+    const original = prompt.state.prompt
+
+    expect(prompt.setText("x".repeat(MAX_PROMPT_TEXT_CHARS + 1))).toBe(false)
+    expect(prompt.addText("x".repeat(MAX_PROMPT_TEXT_CHARS + 1))).toBe(false)
+    expect(prompt.setPrompt([{ type: "text", content: "x".repeat(MAX_PROMPT_TEXT_CHARS + 1), start: 0, end: 0 }], 0)).toBe(false)
+    expect(prompt.state.prompt).toEqual(original)
+  })
+
+  test("clamps the cursor to the prompt length and skips unchanged writes", () => {
+    const prompt = createPromptStore()
+
+    prompt.setCursor(999)
+    expect(prompt.state.cursor).toBe(3)
+
+    prompt.setCursor(999)
+    expect(prompt.state.cursor).toBe(3)
   })
 
   test("resets the prompt and cursor", () => {

@@ -1,5 +1,5 @@
 import { createSimpleContext } from "@opencode-ai/ui/context"
-import { batch, createEffect, createMemo, createRoot } from "solid-js"
+import { batch, createEffect, createMemo, createRoot, onCleanup } from "solid-js"
 import { createStore } from "solid-js/store"
 import { createServerProjects, RECENTLY_CLOSED_DISPLAY_LIMIT, ServerConnection, useServer } from "./server"
 import { pathKey } from "@/utils/path-key"
@@ -11,6 +11,8 @@ import { QueryClient } from "@tanstack/solid-query"
 import type { ServerScope } from "@/utils/server-scope"
 import { authTokenFromCredentials } from "@/utils/server"
 import { recentSessionDirectories } from "./global-sync/session-projects"
+
+const DIRECTORY_IMPORT_STORAGE = "opencode.project-directory-import.v1"
 
 export const { use: useGlobal, provider: GlobalProvider } = createSimpleContext({
   name: "Global",
@@ -182,12 +184,14 @@ function createServerCtx(
   // no local project store, and the server only knows git projects, so merge the
   // desktop directories once the server project list is available.
   let lanProjectsRequested = false
-  createEffect(() => {
-    if (!sync.data.ready || lanProjectsRequested) return
+  let lanProjectsLoaded = false
+  const loadLanProjectsOnce = () => {
+    if (lanProjectsRequested) return
     if (conn?.type !== "http") return
     lanProjectsRequested = true
     void loadLanProjects(conn)
       .then((state) => {
+        lanProjectsLoaded = true
         if (!state) return
         const closed = new Set(projects.recentlyClosed().map((worktree) => pathKey(worktree)))
         const existing = new Set(projects.list().map((project) => pathKey(project.worktree)))
@@ -201,34 +205,110 @@ function createServerCtx(
           if (state.lastProject && !closed.has(pathKey(state.lastProject))) projects.touch(state.lastProject)
         })
       })
-      .catch(() => {})
+      .catch(() => {
+        lanProjectsRequested = false
+      })
+  }
+  createEffect(() => {
+    if (!sync.data.ready) return
+    loadLanProjectsOnce()
   })
+  onCleanup(
+    sdk.event.listen((event) => {
+      if (event.name !== "global" || event.details.type !== "server.connected") return
+      if (!lanProjectsLoaded) loadLanProjectsOnce()
+    }),
+  )
 
   // Headless servers group sessions from non-git directories under the single
-  // `global` project, so /project cannot enumerate them. Seed known projects
-  // from recent sessions for clients without a desktop-side project store.
-  let sessionProjectsRequested = false
+  // `global` project, so /project cannot enumerate them. Ask the server for the
+  // authoritative global directory list and retain the bounded session-derived
+  // fallback for servers that predate that endpoint.
+  let directoryProjectsRequested = false
   createEffect(() => {
-    if (!sync.data.ready || sessionProjectsRequested) return
-    if (conn.type === "sidecar") return
-    sessionProjectsRequested = true
-    void sdk.client.v2.session
-      .list({ limit: 200, order: "desc" })
-      .then((result) => {
-        const candidates = recentSessionDirectories({
-          sessions: result.data?.data ?? [],
-          projects: sync.data.project,
-          recentlyClosed: projects.recentlyClosed(),
+    if (!sync.data.ready || directoryProjectsRequested) return
+    directoryProjectsRequested = true
+    void Promise.all([
+      sdk.api.project
+        .directories({
+          projectID: "global",
+          ...(sync.data.path.directory ? { location: { directory: sync.data.path.directory } } : {}),
         })
-        if (candidates.length === 0) return
-        batch(() => {
-          for (const directory of candidates.slice().reverse()) projects.open(directory)
-          if (!projects.last()) projects.touch(candidates[0])
-        })
+        .then((directories) => directories.map((item) => item.directory))
+        .catch(() => [] as string[]),
+      sdk.client.v2.session
+        .list({ limit: 200, order: "desc" })
+        .then((result) =>
+          recentSessionDirectories({
+            sessions: result.data?.data ?? [],
+            projects: sync.data.project,
+            recentlyClosed: projects.recentlyClosed(),
+          }),
+        )
+        .catch(() => [] as string[]),
+    ]).then(([serverDirectories, sessionDirectories]) => {
+      const closed = new Set(projects.recentlyClosed().map((worktree) => pathKey(worktree)))
+      const existing = new Set([
+        ...projects.list().map((project) => pathKey(project.worktree)),
+        ...sync.data.project.flatMap((project) =>
+          [project.worktree, ...(project.sandboxes ?? [])].map((directory) => pathKey(directory)),
+        ),
+      ])
+      const candidates: string[] = []
+      for (const directory of [...serverDirectories, ...sessionDirectories]) {
+        const key = pathKey(directory)
+        if (closed.has(key) || existing.has(key)) continue
+        existing.add(key)
+        candidates.push(directory)
+      }
+      if (candidates.length === 0) return
+      batch(() => {
+        for (const directory of candidates.slice().reverse()) projects.open(directory)
+        if (!projects.last()) projects.touch(candidates[0])
       })
-      .catch(() => {})
+    })
   })
 
+  // Import directories that exist only in the old local project cache into the
+  // server-owned project directory table. The local store remains a cache; the
+  // server is authoritative once the import succeeds.
+  let directoryImportRequested = false
+  createEffect(() => {
+    if (!sync.data.ready || directoryImportRequested) return
+    directoryImportRequested = true
+    const importKey = `${DIRECTORY_IMPORT_STORAGE}:${sdk.scope}`
+    if (readLocalFlag(importKey)) return
+    void (async () => {
+      if ((await sdk.protocol) !== "v2") return
+      const closed = new Set(projects.recentlyClosed().map((worktree) => pathKey(worktree)))
+      const known = new Set(
+        sync.data.project.flatMap((project) =>
+          [project.worktree, ...(project.sandboxes ?? [])].map((directory) => pathKey(directory)),
+        ),
+      )
+      let complete = true
+      for (const project of projects.list()) {
+        const key = pathKey(project.worktree)
+        if (closed.has(key) || known.has(key)) continue
+        try {
+          const current = await sdk.client.project.current({ directory: project.worktree })
+          if (!current.data?.id) {
+            complete = false
+            continue
+          }
+          await sdk.client.project.directory.register({
+            projectID: current.data.id,
+            query_directory: project.worktree,
+            body_directory: project.worktree,
+          })
+          known.add(key)
+        } catch {
+          complete = false
+        }
+      }
+      if (complete) writeLocalFlag(importKey)
+    })()
+  })
   const projectsList = createMemo(() => projects.list().map(enrich))
   const recentlyClosedList = createMemo(() => {
     const known = new Set(sync.data.project.map((project) => pathKey(project.worktree)))
@@ -252,6 +332,19 @@ function createServerCtx(
   }
 }
 
+function readLocalFlag(key: string) {
+  try {
+    return localStorage.getItem(key) === "1"
+  } catch {
+    return false
+  }
+}
+
+function writeLocalFlag(key: string) {
+  try {
+    localStorage.setItem(key, "1")
+  } catch {}
+}
 export type ServerCtx = ReturnType<typeof createServerCtx>
 
 function isLocalHost(url: string) {

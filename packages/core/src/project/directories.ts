@@ -9,14 +9,19 @@ import { ProjectSchema } from "./schema"
 import { ProjectDirectoryTable } from "./sql"
 import type { EffectDrizzleSqlite } from "@opencode-ai/effect-drizzle-sqlite"
 
+export const Type = Schema.Literals(["main", "root", "git_worktree", "registered"])
+export type Type = typeof Type.Type
+
 export interface Directory {
   readonly directory: AbsolutePath
+  readonly type?: Type
   readonly strategy?: string
 }
 
 export const CreateInput = Schema.Struct({
   projectID: ProjectSchema.ID,
   directory: AbsolutePath,
+  type: Type.pipe(Schema.optional),
   strategy: Schema.optional(Schema.String),
   behavior: Schema.Literals(["ignore", "replace"]).pipe(Schema.optional),
 })
@@ -25,6 +30,7 @@ export type CreateInput = typeof CreateInput.Type
 export const RemoveInput = Schema.Struct({
   projectID: ProjectSchema.ID,
   directory: AbsolutePath,
+  type: Type.pipe(Schema.optional),
 })
 export type RemoveInput = typeof RemoveInput.Type
 
@@ -39,6 +45,7 @@ export type ListInput = typeof ListInput.Type
 export const ListOutput = Schema.Array(
   Schema.Struct({
     directory: AbsolutePath,
+    type: Type.pipe(Schema.optional),
     strategy: optional(Schema.String),
   }),
 ).annotate({ identifier: "Project.Directories" })
@@ -65,7 +72,7 @@ const layer = Layer.effect(
     const create = Effect.fn("ProjectDirectories.create")(function* (input: CreateInput, tx?: Transaction) {
       const insert = (tx ?? db)
         .insert(ProjectDirectoryTable)
-        .values({ project_id: input.projectID, directory: input.directory, strategy: input.strategy })
+        .values({ project_id: input.projectID, directory: input.directory, type: input.type, strategy: input.strategy })
       const query =
         input.behavior === "replace"
           ? insert.onConflictDoUpdate({
@@ -89,6 +96,7 @@ const layer = Layer.effect(
             and(
               eq(ProjectDirectoryTable.project_id, input.projectID),
               eq(ProjectDirectoryTable.directory, input.directory),
+              ...(input.type ? [eq(ProjectDirectoryTable.type, input.type)] : []),
             ),
           )
           .returning({ directory: ProjectDirectoryTable.directory })
@@ -99,13 +107,20 @@ const layer = Layer.effect(
 
     const list = Effect.fn("ProjectDirectories.list")(function* (projectID: ProjectSchema.ID) {
       const rows = yield* db
-        .select({ directory: ProjectDirectoryTable.directory, strategy: ProjectDirectoryTable.strategy })
+        .select({
+          directory: ProjectDirectoryTable.directory,
+          type: ProjectDirectoryTable.type,
+          strategy: ProjectDirectoryTable.strategy,
+        })
         .from(ProjectDirectoryTable)
         .where(eq(ProjectDirectoryTable.project_id, projectID))
         .orderBy(desc(ProjectDirectoryTable.time_created), asc(ProjectDirectoryTable.directory))
         .all()
         .pipe(Effect.orDie)
-      return rows.map((row) => ({ directory: row.directory, strategy: row.strategy ?? undefined }))
+      return rows.map((row) => {
+        const base = { directory: row.directory, strategy: row.strategy ?? undefined }
+        return row.type ? { ...base, type: row.type } : base
+      })
     })
 
     const contains = Effect.fn("ProjectDirectories.contains")(function* (input: {
@@ -132,7 +147,11 @@ const layer = Layer.effect(
       directory: AbsolutePath
     }) {
       const row = yield* db
-        .select({ directory: ProjectDirectoryTable.directory, strategy: ProjectDirectoryTable.strategy })
+        .select({
+          directory: ProjectDirectoryTable.directory,
+          type: ProjectDirectoryTable.type,
+          strategy: ProjectDirectoryTable.strategy,
+        })
         .from(ProjectDirectoryTable)
         .where(
           and(
@@ -142,7 +161,9 @@ const layer = Layer.effect(
         )
         .get()
         .pipe(Effect.orDie)
-      return row ? { directory: row.directory, strategy: row.strategy ?? undefined } : undefined
+      if (!row) return undefined
+      const base = { directory: row.directory, strategy: row.strategy ?? undefined }
+      return row.type ? { ...base, type: row.type } : base
     })
 
     return Service.of({

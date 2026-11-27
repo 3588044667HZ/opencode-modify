@@ -218,6 +218,7 @@ function createServerSdkContextBase(server: ServerConnection.Any, scope: ServerS
   const FLUSH_FRAME_MS = 16
   const STREAM_YIELD_MS = 8
   const RECONNECT_DELAY_MS = 250
+  const STREAM_IDLE_TIMEOUT_MS = 30_000
 
   let queue: Queued[] = []
   let buffer: Queued[] = []
@@ -256,6 +257,7 @@ function createServerSdkContextBase(server: ServerConnection.Any, scope: ServerS
   let run: Promise<void> | undefined
   let started = false
   let generation = 0
+  let lastEventAt = 0
 
   const start = () => {
     if (started) return run
@@ -267,6 +269,13 @@ function createServerSdkContextBase(server: ServerConnection.Any, scope: ServerS
       // oxlint-disable-next-line no-unmodified-loop-condition -- `started` is set to false by stop() which also aborts; both flags are checked to allow graceful exit
       while (!abort.signal.aborted && started && generation === active) {
         attempt = new AbortController()
+        let idleTimer: ReturnType<typeof setTimeout> | undefined
+        const bump = () => {
+          lastEventAt = Date.now()
+          if (idleTimer) clearTimeout(idleTimer)
+          idleTimer = setTimeout(() => attempt?.abort(), STREAM_IDLE_TIMEOUT_MS)
+        }
+        bump()
         const onAbort = () => {
           attempt?.abort()
         }
@@ -279,6 +288,7 @@ function createServerSdkContextBase(server: ServerConnection.Any, scope: ServerS
               : eventApi.event.subscribe({ signal: attempt.signal })
           let yielded = Date.now()
           for await (const event of events) {
+            bump()
             streamErrorLogged = false
             const legacy = "payload" in event
             if (legacy && event.payload.type === "sync") continue
@@ -300,6 +310,7 @@ function createServerSdkContextBase(server: ServerConnection.Any, scope: ServerS
             })
           }
         } finally {
+          if (idleTimer) clearTimeout(idleTimer)
           abort.signal.removeEventListener("abort", onAbort)
           attempt = undefined
         }
@@ -325,6 +336,16 @@ function createServerSdkContextBase(server: ServerConnection.Any, scope: ServerS
   onMount(() => {
     makeEventListener(window, "pagehide", stop)
     makeEventListener(window, "pageshow", (event) => resumeStreamAfterPageShow(event, start))
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== "visible") return
+      if (!started) {
+        void start()
+        return
+      }
+      if (lastEventAt && Date.now() - lastEventAt > STREAM_IDLE_TIMEOUT_MS) attempt?.abort()
+    }
+    document.addEventListener("visibilitychange", onVisibilityChange)
+    onCleanup(() => document.removeEventListener("visibilitychange", onVisibilityChange))
   })
 
   onCleanup(() => {

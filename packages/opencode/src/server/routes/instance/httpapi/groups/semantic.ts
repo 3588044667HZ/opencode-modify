@@ -15,8 +15,23 @@ export const SemanticStatusInfo = Schema.Struct({
   error: Schema.optional(Schema.String),
 }).annotate({ identifier: "SemanticStatusInfo" })
 
+export const SemanticLogLine = Schema.Struct({
+  time: Schema.Number,
+  stream: Schema.Literals(["stdout", "stderr", "system"]),
+  line: Schema.String,
+}).annotate({ identifier: "SemanticLogLine" })
+
+export const SemanticLogInfo = Schema.Struct({
+  lines: Schema.Array(SemanticLogLine),
+  truncated: Schema.Boolean,
+  updatedAt: Schema.Number,
+  exitCode: Schema.optional(Schema.Number),
+  exitSignal: Schema.optional(Schema.String),
+}).annotate({ identifier: "SemanticLogInfo" })
+
 export const SemanticPaths = {
   status: `${root}/status`,
+  logs: `${root}/logs`,
   warmup: `${root}/warmup`,
 } as const
 
@@ -24,6 +39,16 @@ export const SemanticApi = HttpApi.make("semantic")
   .add(
     HttpApiGroup.make("semantic")
       .add(
+        HttpApiEndpoint.get("logs", SemanticPaths.logs, {
+          query: WorkspaceRoutingQuery,
+          success: described(SemanticLogInfo, "Recent semantic daemon logs"),
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "semantic.logs",
+            summary: "Get semantic daemon logs",
+            description: "Return the most recent semantic daemon stdout, stderr, and lifecycle lines for diagnostics.",
+          }),
+        ),
         HttpApiEndpoint.get("status", SemanticPaths.status, {
           query: WorkspaceRoutingQuery,
           success: described(SemanticStatusInfo, "Semantic engine status snapshot"),

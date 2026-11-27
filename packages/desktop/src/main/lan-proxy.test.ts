@@ -93,6 +93,23 @@ describe("lan proxy", () => {
     expect(origin.requests).toHaveLength(0)
   })
 
+  test("forwards unauthenticated CORS preflight requests", async () => {
+    const origin = await upstream()
+    const server = await proxy(origin.port)
+    const response = await fetch(`http://127.0.0.1:${server.port}/api/health`, {
+      method: "OPTIONS",
+      headers: {
+        origin: "http://localhost:8080",
+        "access-control-request-method": "GET",
+        "access-control-request-headers": "authorization",
+      },
+    })
+
+    expect(response.status).toBe(200)
+    expect(origin.requests).toHaveLength(1)
+    expect(origin.requests[0]?.method).toBe("OPTIONS")
+  })
+
   test("forwards authorized requests with the target credentials", async () => {
     const origin = await upstream()
     const server = await proxy(origin.port)
@@ -138,6 +155,63 @@ describe("lan proxy", () => {
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ directories: ["/tmp/a", "/tmp/b"], lastProject: "/tmp/a" })
     expect(origin.requests).toHaveLength(0)
+  })
+
+  test("answers CORS preflight and exposes project list headers", async () => {
+    const origin = await upstream()
+    const server = await startLanProxy({
+      target: { url: `http://127.0.0.1:${origin.port}`, username: "opencode", password: "target-secret" },
+      hostname: "127.0.0.1",
+      port: 0,
+      password: "lan-secret",
+      projectList: () => ({ directories: ["/tmp/a"], lastProject: "/tmp/a" }),
+    })
+    cleanups.unshift(() => server.stop())
+
+    const preflight = await fetch(`http://127.0.0.1:${server.port}/__cockpit/projects`, {
+      method: "OPTIONS",
+      headers: {
+        origin: "http://localhost:8080",
+        "access-control-request-method": "GET",
+        "access-control-request-headers": "authorization",
+      },
+    })
+    expect(preflight.status).toBe(204)
+    expect(preflight.headers.get("access-control-allow-origin")).toBe("http://localhost:8080")
+    expect(preflight.headers.get("access-control-allow-headers")).toContain("authorization")
+    expect(origin.requests).toHaveLength(0)
+
+    const response = await fetch(`http://127.0.0.1:${server.port}/__cockpit/projects`, {
+      headers: {
+        authorization: basic("opencode", "lan-secret"),
+        origin: "http://localhost:8080",
+      },
+    })
+    expect(response.status).toBe(200)
+    expect(response.headers.get("access-control-allow-origin")).toBe("http://localhost:8080")
+    expect(await response.json()).toEqual({ directories: ["/tmp/a"], lastProject: "/tmp/a" })
+  })
+
+  test("does not expose project list CORS headers to unknown origins", async () => {
+    const origin = await upstream()
+    const server = await startLanProxy({
+      target: { url: `http://127.0.0.1:${origin.port}`, username: "opencode", password: "target-secret" },
+      hostname: "127.0.0.1",
+      port: 0,
+      password: "lan-secret",
+      projectList: () => ({ directories: [] }),
+    })
+    cleanups.unshift(() => server.stop())
+
+    const preflight = await fetch(`http://127.0.0.1:${server.port}/__cockpit/projects`, {
+      method: "OPTIONS",
+      headers: {
+        origin: "http://example.com",
+        "access-control-request-method": "GET",
+      },
+    })
+    expect(preflight.status).toBe(204)
+    expect(preflight.headers.get("access-control-allow-origin")).toBeNull()
   })
 
   test("rejects a malformed request target without crashing", async () => {

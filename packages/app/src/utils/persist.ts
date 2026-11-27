@@ -32,6 +32,7 @@ const fallback = new Map<string, boolean>()
 
 const CACHE_MAX_ENTRIES = 500
 const CACHE_MAX_BYTES = 8 * 1024 * 1024
+const MAX_PERSIST_CHARS = CACHE_MAX_BYTES
 
 type CacheEntry = { value: string; bytes: number }
 const cache = new Map<string, CacheEntry>()
@@ -142,6 +143,7 @@ function evict(storage: Storage, keep: string, value: string) {
 }
 
 function write(storage: Storage, key: string, value: string) {
+  if (value.length > MAX_PERSIST_CHARS) return false
   try {
     storage.setItem(key, value)
     cacheSet(key, value)
@@ -222,6 +224,10 @@ function readCurrent(input: {
 }) {
   const raw = input.storage.getItem(input.key)
   if (raw === null) return
+  if (raw.length > MAX_PERSIST_CHARS) {
+    input.storage.removeItem(input.key)
+    return null
+  }
   const next = normalize(input.defaults, raw, input.migrate)
   if (next === undefined) {
     input.storage.removeItem(input.key)
@@ -281,6 +287,10 @@ async function readCurrentAsync(input: {
 }) {
   const raw = await input.storage.getItem(input.key)
   if (raw === null) return
+  if (raw.length > MAX_PERSIST_CHARS) {
+    await input.storage.removeItem(input.key).catch(() => undefined)
+    return null
+  }
   const next = normalize(input.defaults, raw, input.migrate)
   if (next === undefined) {
     await input.storage.removeItem(input.key).catch(() => undefined)
@@ -670,6 +680,7 @@ export function persisted<T>(
         return draftLatest
       },
       setItem: async (key, value) => {
+        if (value.length > MAX_PERSIST_CHARS) return
         if (draft) draftLatest = value
         await current.setItem(key, value)
       },

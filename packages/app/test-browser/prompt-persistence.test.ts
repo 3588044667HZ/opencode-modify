@@ -65,6 +65,25 @@ describe("prompt persistence", () => {
   })
 })
 
+test("rejects oversized drafts before parsing them", async () => {
+  const documents = new Map<string, string>()
+  const store = createDraftStore({
+    get: async (key) => documents.get(key) ?? null,
+    set: async (key, value) => void documents.set(key, value),
+    remove: async (key) => void documents.delete(key),
+    putBlob: async () => "blob",
+    getBlob: async () => null,
+  })
+  const large = JSON.stringify({ prompt: [{ type: "text", content: "x".repeat(8 * 1024 * 1024) }] })
+
+  await store.setItem("prompt", large)
+  expect(documents.size).toBe(0)
+
+  documents.set("prompt", large)
+  expect(await store.getItem("prompt")).toBeNull()
+  expect(documents.size).toBe(0)
+})
+
 test("moves legacy image data URLs into blobs and hydrates object URLs", async () => {
   const documents = new Map<string, string>()
   const blobs = new Map<string, Blob>()

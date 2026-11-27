@@ -213,6 +213,10 @@ export function createServerSession(
   const inflightTodo = new Map<string, Promise<void>>()
   const optimistic = new Map<string, Map<string, OptimisticItem>>()
   const v2 = createV2SessionReducer()
+  const statusUpdatedAt = new Map<string, number>()
+  const markStatus = (sessionID: string) => {
+    statusUpdatedAt.set(sessionID, Date.now())
+  }
   const messageLoads = new Map<string, MessageLoadState>()
   const pendingParts = new Map<string, Map<string, Set<string>>>()
   const orphanParts = new Map<string, Set<string>>()
@@ -960,20 +964,27 @@ export function createServerSession(
     //   if (info) remember({ ...info, time: { ...info.time, archived: event.created, updated: event.created } })
     //   evict([sessionID])
     // }
-    if (event.type === "session.execution.started") setData("session_status", sessionID, { type: "busy" })
+    if (event.type === "session.execution.started") {
+      markStatus(sessionID)
+      setData("session_status", sessionID, { type: "busy" })
+    }
     if (
       event.type === "session.execution.succeeded" ||
       event.type === "session.execution.failed" ||
       event.type === "session.execution.interrupted"
-    )
+    ) {
+      markStatus(sessionID)
       setData("session_status", sessionID, { type: "idle" })
-    if (event.type === "session.retry.scheduled")
+    }
+    if (event.type === "session.retry.scheduled") {
+      markStatus(sessionID)
       setData("session_status", sessionID, {
         type: "retry",
         attempt: event.data.attempt,
         message: event.data.error.message,
         next: event.data.at,
       })
+    }
     if (event.type === "session.forked") void resolve(sessionID, { force: true }).catch(() => {})
     if (
       event.type === "session.revert.staged" ||
@@ -1024,6 +1035,7 @@ export function createServerSession(
       }
       case "session.status": {
         const props = event.properties as { sessionID: string; status: SessionStatus }
+        markStatus(props.sessionID)
         setData("session_status", props.sessionID, reconcile(props.status))
         return
       }
@@ -1293,9 +1305,15 @@ export function createServerSession(
     }
   }
 
+  const set = ((...args: unknown[]) => {
+    if (args[0] === "session_status" && typeof args[1] === "string") markStatus(args[1])
+    return (setData as unknown as (...input: unknown[]) => unknown)(...args)
+  }) as unknown as typeof setData
+
   return {
     data,
-    set: setData,
+    set,
+    statusChangedAt: (sessionID: string) => statusUpdatedAt.get(sessionID) ?? 0,
     get: (sessionID: string) => data.info[sessionID],
     peek: (sessionID: string) => data.info[sessionID],
     remember,

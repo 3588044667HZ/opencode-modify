@@ -14,6 +14,7 @@ const GlobalHealth = Schema.Struct({
   healthy: Schema.Literal(true),
   version: Schema.String,
   build: Schema.String,
+  buildTime: Schema.optional(Schema.String),
   device: Device,
 })
 

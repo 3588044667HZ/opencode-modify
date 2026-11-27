@@ -1,5 +1,6 @@
 import { Project } from "@/project/project"
 import { ProjectV2 } from "@opencode-ai/core/project"
+import { AbsolutePath } from "@opencode-ai/core/schema"
 import { Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup, OpenApi } from "effect/unstable/httpapi"
 import { ProjectNotFoundError } from "../errors"
@@ -13,6 +14,10 @@ const UpdatePayload = Schema.Struct({
   name: Schema.optional(Schema.String),
   icon: Schema.optional(Project.Info.fields.icon),
   commands: Schema.optional(Project.Info.fields.commands),
+})
+
+const DirectoryPayload = Schema.Struct({
+  directory: AbsolutePath,
 })
 
 export const ProjectApi = HttpApi.make("project")
@@ -71,6 +76,32 @@ export const ProjectApi = HttpApi.make("project")
             identifier: "project.directories",
             summary: "List project directories",
             description: "List known local absolute directories for a project.",
+          }),
+        ),
+        HttpApiEndpoint.post("registerDirectory", `${root}/:projectID/directories`, {
+          params: { projectID: ProjectV2.ID },
+          query: WorkspaceRoutingQuery,
+          payload: DirectoryPayload,
+          success: described(Schema.Boolean, "Directory registered"),
+          error: HttpApiError.BadRequest,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "project.directory.register",
+            summary: "Register a project directory",
+            description: "Persist an explicit absolute directory for a project.",
+          }),
+        ),
+        HttpApiEndpoint.delete("removeDirectory", `${root}/:projectID/directories`, {
+          params: { projectID: ProjectV2.ID },
+          query: WorkspaceRoutingQuery,
+          payload: DirectoryPayload,
+          success: described(Schema.Boolean, "Directory registration removed"),
+          error: HttpApiError.BadRequest,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "project.directory.remove",
+            summary: "Remove a project directory registration",
+            description: "Remove an explicitly registered absolute directory from a project.",
           }),
         ),
       )

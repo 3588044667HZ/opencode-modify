@@ -220,7 +220,7 @@ const layer = Layer.effect(
         { concurrency: "unbounded" },
       )
       const sourceDirectories = checked
-        .filter((item) => item.strategy === undefined && item.exists)
+        .filter((item) => item.strategy === undefined && item.type !== "registered" && item.exists)
         .map((item) => item.directory)
       const discovered = yield* Effect.forEach(
         sourceDirectories,

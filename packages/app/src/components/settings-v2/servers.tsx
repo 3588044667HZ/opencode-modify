@@ -10,6 +10,7 @@ import { ServerRowMenu } from "@/components/server/server-row-menu"
 import { ServerDeviceTag, ServerHealthIndicator } from "@/components/server/server-row"
 import { useLanguage } from "@/context/language"
 import { ServerConnection, serverName } from "@/context/server"
+import { formatBuildTime } from "@/utils/server-health"
 import { useServerManagementController } from "../dialog-select-server"
 import { DialogServerV2 } from "./dialog-server-v2"
 import { LanAccessSettings } from "./lan-access"
@@ -115,7 +116,17 @@ export const SettingsServersV2: Component = () => {
                           <Show when={health()?.version}>v{health()?.version}</Show>
                           <Show when={health()?.version && health()?.device}> • </Show>
                           <Show when={health()?.device}>{(device) => <ServerDeviceTag device={device()} />}</Show>
-                          <Show when={(health()?.version || health()?.device) && item.type === "http"}> • </Show>
+                          <Show when={health()?.buildTime}>
+                            {(buildTime) => (
+                              <>
+                                <Show when={health()?.version || health()?.device}> • </Show>
+                                <span title={language.t("server.row.buildTime.tooltip")}>
+                                  {language.t("server.row.buildTime")} {formatBuildTime(buildTime())}
+                                </span>
+                              </>
+                            )}
+                          </Show>
+                          <Show when={(health()?.version || health()?.device || health()?.buildTime) && item.type === "http"}> • </Show>
                           <Show
                             when={item.type === "http" && item.http.username}
                             fallback={<Show when={item.type === "http"}>{language.t("server.row.noUsername")}</Show>}

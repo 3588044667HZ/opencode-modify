@@ -40,6 +40,29 @@ describe("checkServerHealth", () => {
     expect(await checkServerHealth(server, fetch)).toEqual({ healthy: true, version: "1.2.3", device })
   })
 
+  test("reports server build metadata", async () => {
+    const device = { name: "linux-1g", platform: "linux", hostname: "build-01" }
+    const fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          healthy: true,
+          version: "1.2.3",
+          build: "261123-2249-bab63f5-dirty",
+          buildTime: "2026-11-23T14:50:01.108Z",
+          device,
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      )) as unknown as typeof globalThis.fetch
+
+    expect(await checkServerHealth(server, fetch)).toEqual({
+      healthy: true,
+      version: "1.2.3",
+      build: "261123-2249-bab63f5-dirty",
+      buildTime: "2026-11-23T14:50:01.108Z",
+      device,
+    })
+  })
+
   test("falls back to the V1 health endpoint", async () => {
     const paths: string[] = []
     const fetch = (async (input: RequestInfo | URL) => {

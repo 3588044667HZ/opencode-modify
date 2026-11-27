@@ -111,6 +111,9 @@ export const isForbiddenError = (value: unknown): value is ForbiddenError =>
 
 export type HealthGetOutput = {
   readonly healthy: true
+  readonly version?: string | undefined
+  readonly build?: string | undefined
+  readonly buildTime?: string | undefined
   readonly device: { readonly name: string; readonly platform: string; readonly hostname: string }
 }
 

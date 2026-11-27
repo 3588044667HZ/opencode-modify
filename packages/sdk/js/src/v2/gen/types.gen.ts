@@ -164,6 +164,28 @@ export type MoveSessionError = {
   }
 }
 
+export type AuthSession = {
+  id: string
+  username: string
+  deviceName: string
+  createdAt: string
+  accessExpiresAt: string
+  refreshExpiresAt: string
+}
+
+export type AuthTokens = {
+  tokenType: "Bearer"
+  accessToken: string
+  refreshToken: string
+  expiresIn: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  refreshExpiresIn: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  session: AuthSession
+}
+
+export type EffectHttpApiErrorUnauthorized = {
+  _tag: "Unauthorized"
+}
+
 export type SnapshotFileDiff = {
   file?: string
   patch?: string
@@ -2678,6 +2700,20 @@ export type ProviderAuthError1 = {
   }
 }
 
+export type SemanticLogLine = {
+  time: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  stream: "stdout" | "stderr" | "system"
+  line: string
+}
+
+export type SemanticLogInfo = {
+  lines: Array<SemanticLogLine>
+  truncated: boolean
+  updatedAt: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  exitCode?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  exitSignal?: string
+}
+
 export type SemanticStatusInfo = {
   status: "disabled" | "idle" | "starting" | "indexing" | "ready" | "failed"
   progress: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
@@ -4015,6 +4051,7 @@ export type ConfigV2ExperimentalPolicy = {
 
 export type ProjectDirectories = Array<{
   directory: string
+  type?: "main" | "root" | "git_worktree" | "registered"
   strategy?: string
 }>
 
@@ -7820,6 +7857,112 @@ export type ExperimentalControlPlaneMoveSessionResponses = {
 export type ExperimentalControlPlaneMoveSessionResponse =
   ExperimentalControlPlaneMoveSessionResponses[keyof ExperimentalControlPlaneMoveSessionResponses]
 
+export type GlobalAuthLoginData = {
+  body?: {
+    username?: string
+    password: string
+    deviceName?: string
+  }
+  path?: never
+  query?: never
+  url: "/global/auth/login"
+}
+
+export type GlobalAuthLoginErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+}
+
+export type GlobalAuthLoginError = GlobalAuthLoginErrors[keyof GlobalAuthLoginErrors]
+
+export type GlobalAuthLoginResponses = {
+  /**
+   * Bearer tokens issued
+   */
+  200: AuthTokens
+}
+
+export type GlobalAuthLoginResponse = GlobalAuthLoginResponses[keyof GlobalAuthLoginResponses]
+
+export type GlobalAuthRefreshData = {
+  body?: {
+    refreshToken: string
+  }
+  path?: never
+  query?: never
+  url: "/global/auth/refresh"
+}
+
+export type GlobalAuthRefreshErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+}
+
+export type GlobalAuthRefreshError = GlobalAuthRefreshErrors[keyof GlobalAuthRefreshErrors]
+
+export type GlobalAuthRefreshResponses = {
+  /**
+   * Bearer tokens rotated
+   */
+  200: AuthTokens
+}
+
+export type GlobalAuthRefreshResponse = GlobalAuthRefreshResponses[keyof GlobalAuthRefreshResponses]
+
+export type GlobalAuthLogoutData = {
+  body?: never
+  path?: never
+  query?: never
+  url: "/global/auth/logout"
+}
+
+export type GlobalAuthLogoutErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+}
+
+export type GlobalAuthLogoutError = GlobalAuthLogoutErrors[keyof GlobalAuthLogoutErrors]
+
+export type GlobalAuthLogoutResponses = {
+  /**
+   * Token revoked
+   */
+  200: boolean
+}
+
+export type GlobalAuthLogoutResponse = GlobalAuthLogoutResponses[keyof GlobalAuthLogoutResponses]
+
+export type GlobalAuthSessionData = {
+  body?: never
+  path?: never
+  query?: never
+  url: "/global/auth/session"
+}
+
+export type GlobalAuthSessionErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+}
+
+export type GlobalAuthSessionError = GlobalAuthSessionErrors[keyof GlobalAuthSessionErrors]
+
+export type GlobalAuthSessionResponses = {
+  /**
+   * Current token session
+   */
+  200: AuthSession
+}
+
+export type GlobalAuthSessionResponse = GlobalAuthSessionResponses[keyof GlobalAuthSessionResponses]
+
 export type GlobalHealthData = {
   body?: never
   path?: never
@@ -7844,6 +7987,7 @@ export type GlobalHealthResponses = {
     healthy: true
     version: string
     build: string
+    buildTime?: string
     device: {
       name: string
       platform: string
@@ -9427,6 +9571,38 @@ export type ProjectUpdateResponses = {
 
 export type ProjectUpdateResponse = ProjectUpdateResponses[keyof ProjectUpdateResponses]
 
+export type ProjectDirectoryRemoveData = {
+  body?: {
+    directory: string
+  }
+  path: {
+    projectID: string
+  }
+  query?: {
+    directory?: string
+    workspace?: string
+  }
+  url: "/project/{projectID}/directories"
+}
+
+export type ProjectDirectoryRemoveErrors = {
+  /**
+   * BadRequest | InvalidRequestError
+   */
+  400: EffectHttpApiErrorBadRequest | InvalidRequestError
+}
+
+export type ProjectDirectoryRemoveError = ProjectDirectoryRemoveErrors[keyof ProjectDirectoryRemoveErrors]
+
+export type ProjectDirectoryRemoveResponses = {
+  /**
+   * Directory registration removed
+   */
+  200: boolean
+}
+
+export type ProjectDirectoryRemoveResponse = ProjectDirectoryRemoveResponses[keyof ProjectDirectoryRemoveResponses]
+
 export type ProjectDirectoriesData = {
   body?: never
   path: {
@@ -9456,6 +9632,39 @@ export type ProjectDirectoriesResponses = {
 }
 
 export type ProjectDirectoriesResponse = ProjectDirectoriesResponses[keyof ProjectDirectoriesResponses]
+
+export type ProjectDirectoryRegisterData = {
+  body?: {
+    directory: string
+  }
+  path: {
+    projectID: string
+  }
+  query?: {
+    directory?: string
+    workspace?: string
+  }
+  url: "/project/{projectID}/directories"
+}
+
+export type ProjectDirectoryRegisterErrors = {
+  /**
+   * BadRequest | InvalidRequestError
+   */
+  400: EffectHttpApiErrorBadRequest | InvalidRequestError
+}
+
+export type ProjectDirectoryRegisterError = ProjectDirectoryRegisterErrors[keyof ProjectDirectoryRegisterErrors]
+
+export type ProjectDirectoryRegisterResponses = {
+  /**
+   * Directory registered
+   */
+  200: boolean
+}
+
+export type ProjectDirectoryRegisterResponse =
+  ProjectDirectoryRegisterResponses[keyof ProjectDirectoryRegisterResponses]
 
 export type ExperimentalProjectCopyGenerateNameData = {
   body?: {
@@ -10038,6 +10247,34 @@ export type ProviderOauthCallbackResponses = {
 }
 
 export type ProviderOauthCallbackResponse = ProviderOauthCallbackResponses[keyof ProviderOauthCallbackResponses]
+
+export type SemanticLogsData = {
+  body?: never
+  path?: never
+  query?: {
+    directory?: string
+    workspace?: string
+  }
+  url: "/semantic/logs"
+}
+
+export type SemanticLogsErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+}
+
+export type SemanticLogsError = SemanticLogsErrors[keyof SemanticLogsErrors]
+
+export type SemanticLogsResponses = {
+  /**
+   * Recent semantic daemon logs
+   */
+  200: SemanticLogInfo
+}
+
+export type SemanticLogsResponse = SemanticLogsResponses[keyof SemanticLogsResponses]
 
 export type SemanticStatusData = {
   body?: never
@@ -12003,6 +12240,9 @@ export type V2HealthGetResponses = {
    */
   200: {
     healthy: true
+    version?: string
+    build?: string
+    buildTime?: string
     device: {
       name: string
       platform: string

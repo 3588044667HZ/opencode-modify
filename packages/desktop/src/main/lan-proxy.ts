@@ -92,20 +92,33 @@ export async function startLanProxy(options: LanProxyOptions): Promise<LanProxy>
     const indexFile = !!staticFile_ && staticFile_.endsWith("index.html")
     if (staticFile_ && !indexFile && (await serveFile(request, response, staticFile_))) return
 
-    if (!publicPaths.has(url.pathname) && !authorized(request, url, options.password)) {
+    if (request.method !== "OPTIONS" && !publicPaths.has(url.pathname) && !authorized(request, url, options.password)) {
       unauthorized(response)
       return
     }
 
     if (url.pathname === "/__cockpit/projects") {
+      const origin = allowedCorsOrigin(request)
+      if (request.method === "OPTIONS") {
+        response.writeHead(204, {
+          ...corsHeaders(origin),
+          "access-control-allow-methods": "GET, HEAD, OPTIONS",
+          "access-control-allow-headers":
+            request.headers["access-control-request-headers"] ?? "authorization, content-type",
+          "access-control-max-age": "600",
+        })
+        response.end()
+        return
+      }
       if (request.method !== "GET" && request.method !== "HEAD") {
-        response.writeHead(405, { allow: "GET, HEAD" })
+        response.writeHead(405, { allow: "GET, HEAD", ...corsHeaders(origin) })
         response.end()
         return
       }
       const projects = options.projectList?.() ?? { directories: [] }
       const body = JSON.stringify(projects)
       response.writeHead(200, {
+        ...corsHeaders(origin),
         "content-type": "application/json; charset=utf-8",
         "cache-control": "no-store",
         "content-length": String(Buffer.byteLength(body)),
@@ -285,6 +298,35 @@ function requestURL(request: http.IncomingMessage) {
     return new URL(raw, "http://localhost")
   } catch {
     return
+  }
+}
+
+const localCorsOrigin = /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/
+const opencodeCorsOrigin = /^https:\/\/([a-z0-9-]+\.)*opencode\.ai$/
+
+function allowedCorsOrigin(request: http.IncomingMessage) {
+  const origin = request.headers.origin
+  if (!origin) return
+  if (localCorsOrigin.test(origin)) return origin
+  if (opencodeCorsOrigin.test(origin)) return origin
+  if (origin === "oc://renderer") return origin
+  if (origin === "tauri://localhost" || origin === "http://tauri.localhost" || origin === "https://tauri.localhost")
+    return origin
+  const host = request.headers.host
+  if (!host) return
+  try {
+    if (new URL(origin).host === host) return origin
+  } catch {
+    return
+  }
+}
+
+function corsHeaders(origin: string | undefined): http.OutgoingHttpHeaders {
+  if (!origin) return {}
+  return {
+    "access-control-allow-origin": origin,
+    "access-control-allow-credentials": "true",
+    vary: "Origin",
   }
 }
 

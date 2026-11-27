@@ -318,8 +318,8 @@ function createV1Api(input: CompatibleInput): CompatibleApi {
       //   return result.data as Project
       // },
       async directories(value: Parameters<ServerApi["project"]["directories"]>[0]) {
-        const result = await legacy(value.location).worktree.list()
-        return (result.data ?? []).map((item) => ({ directory: item }))
+        const result = await legacy(value.location).project.directories({ projectID: value.projectID })
+        return (result.data ?? []).map((item) => ({ directory: item.directory }))
       },
     },
     // path: {

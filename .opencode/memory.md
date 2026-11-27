@@ -37,6 +37,6 @@
 ## 暂停事项
 
 - Android 客户端自 2026-11-19 起暂停，除非用户明确要求恢复，否则不继续开发、构建或修改。
-- 独立工程：`F:\my_oppo_note\opencode-android`；目标是本地打包 OpenCode Web UI、多 LAN server profile、版本不匹配时加载服务器自带 UI。
+- 独立工程：`F:\opencode-android`；目标是本地打包 OpenCode Web UI、多 LAN server profile、版本不匹配时加载服务器自带 UI。
 - 当前只到 debug APK/README 原型阶段；未真机验证、未提交。审计仍存在远程 UI 认证白屏、`/index.html` 路由丢参、reload 后 shell 配置丢失等高危问题。
 - 架构结论：server、LAN、desktop 继续留在 monorepo；desktop 作为薄壳复用 server；Android 独立；暂不拆成三个源码仓库。
