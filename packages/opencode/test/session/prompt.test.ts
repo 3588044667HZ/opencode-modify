@@ -8,6 +8,7 @@ import { EventV2Bridge } from "@/event-v2-bridge"
 import { expect } from "bun:test"
 import { Cause, Deferred, Duration, Effect, Exit, Fiber, Layer } from "effect"
 import path from "path"
+import fs from "fs/promises"
 import { fileURLToPath } from "url"
 import { NamedError } from "@opencode-ai/core/util/error"
 import { Agent as AgentSvc } from "../../src/agent/agent"
@@ -2466,6 +2467,42 @@ noLLMServer.instance(
           expect(err.data.message).toContain("init")
         }
       }
+    }),
+  30_000,
+)
+
+it.instance(
+  "surfaces a missing workspace as an assistant error without deleting the session",
+  () =>
+    Effect.gen(function* () {
+      const { dir } = yield* useServerConfig(providerCfg)
+      const prompt = yield* SessionPrompt.Service
+      const sessions = yield* Session.Service
+      const status = yield* SessionStatus.Service
+      const session = yield* sessions.create({ title: "Missing workspace" })
+
+      yield* prompt.prompt({
+        sessionID: session.id,
+        agent: "build",
+        noReply: true,
+        parts: [{ type: "text", text: "hello" }],
+      })
+
+      yield* Effect.promise(() => fs.rm(dir, { recursive: true, force: true }))
+
+      const exit = yield* prompt.loop({ sessionID: session.id }).pipe(Effect.exit)
+      expect(Exit.isFailure(exit)).toBe(true)
+
+      const messages = yield* sessions.messages({ sessionID: session.id })
+      const assistant = messages.findLast((message) => message.info.role === "assistant")
+      expect(assistant?.info.role).toBe("assistant")
+      if (assistant?.info.role === "assistant") {
+        expect(assistant.info.error).toBeDefined()
+        expect(assistant.info.error).toMatchObject({ data: { message: expect.stringContaining("Workspace directory is unavailable") } })
+        expect(assistant.info.time.completed).toBeNumber()
+      }
+      expect(yield* sessions.get(session.id)).toBeDefined()
+      expect((yield* status.get(session.id)).type).toBe("idle")
     }),
   30_000,
 )

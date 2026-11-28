@@ -1233,6 +1233,27 @@ const layer = Layer.effect(
             yield* sessions.updateMessage(msg)
           })
 
+          const finalizeFailedAssistant = (cause: Cause.Cause<unknown>) =>
+            Effect.gen(function* () {
+              if (msg.time.completed) return yield* Effect.failCause(cause).pipe(Effect.orDie)
+              const failure = Cause.squash(cause)
+              const message = failure instanceof Error ? failure.message : String(failure)
+              const missingWorkspace =
+                message.includes("FileSystem.realPath") && (message.includes("NotFound") || message.includes("ENOENT"))
+              if (!msg.error) {
+                msg.error = missingWorkspace
+                  ? new NamedError.Unknown({
+                      message: `Workspace directory is unavailable: ${ctx.directory}. The project and session history were kept; choose an existing directory to continue.`,
+                    }).toObject()
+                  : MessageV2.fromError(failure, { providerID: msg.providerID })
+              }
+              msg.finish = "error"
+              msg.time.completed = Date.now()
+              yield* sessions.updateMessage(msg)
+              yield* events.publish(Session.Event.Error, { sessionID, error: msg.error })
+              return yield* Effect.failCause(cause).pipe(Effect.orDie)
+            })
+
           const handle = yield* processor
             .create({
               assistantMessage: msg,
@@ -1366,6 +1387,10 @@ const layer = Layer.effect(
           }).pipe(
             Effect.ensuring(instruction.clear(handle.message.id)),
             Effect.onInterrupt(() => finalizeInterruptedAssistant),
+            Effect.catchCauseIf(
+              (cause) => !Cause.hasInterruptsOnly(cause),
+              (cause) => finalizeFailedAssistant(cause),
+            ),
           )
           if (outcome === "break") break
           continue
