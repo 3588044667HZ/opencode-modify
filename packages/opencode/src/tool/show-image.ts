@@ -4,6 +4,7 @@ import { FSUtil } from "@opencode-ai/core/fs-util"
 import { InstanceState } from "@/effect/instance-state"
 import { isImageAttachment, sniffAttachmentMime } from "@/util/media"
 import { assertExternalDirectoryEffect } from "./external-directory"
+import { preflightImage } from "./image-preflight"
 import DESCRIPTION from "./show-image.txt"
 import * as Tool from "./tool"
 
@@ -14,6 +15,9 @@ export const Parameters = Schema.Struct({
   filePath: Schema.String.annotate({ description: "Absolute path to the image file" }),
   title: Schema.optional(Schema.String).annotate({ description: "Optional heading shown above the image" }),
   caption: Schema.optional(Schema.String).annotate({ description: "Optional caption shown below the image" }),
+  confirm: Schema.optional(Schema.Boolean).annotate({
+    description: "Read the full image even when preflight warns that it is large. Only set after reviewing the warning.",
+  }),
 })
 
 type Metadata = {
@@ -22,6 +26,7 @@ type Metadata = {
   bytes: number
   title: string
   caption?: string
+  preflight?: boolean
 }
 
 export const ShowImageTool = Tool.define<typeof Parameters, Metadata, FSUtil.Service>(
@@ -68,6 +73,22 @@ export const ShowImageTool = Tool.define<typeof Parameters, Metadata, FSUtil.Ser
 
           const title = params.title?.trim() || path.basename(filepath)
           const caption = params.caption?.trim()
+          const warning = preflightImage({ filepath, bytes: bytes.length, confirm: params.confirm })
+          if (warning) {
+            return {
+              title,
+              output: warning,
+              metadata: {
+                filePath: filepath,
+                mime,
+                bytes: bytes.length,
+                title,
+                ...(caption ? { caption } : {}),
+                preflight: true,
+              },
+            }
+          }
+
           return {
             title,
             output: caption || `Image: ${path.basename(filepath)}`,

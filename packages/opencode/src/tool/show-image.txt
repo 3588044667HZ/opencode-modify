@@ -6,3 +6,4 @@ Usage:
 - The image is returned as a tool attachment and rendered in the conversation.
 - Use this when the user asks to see a screenshot, generated chart, diagram, or other visual result.
 - The tool is read-only; it does not modify the file.
+- Images larger than 2 MB return a preflight warning without an attachment. Call again with `confirm: true` to read fully, or delegate to a subagent via the `task` or `dispatch` tool.

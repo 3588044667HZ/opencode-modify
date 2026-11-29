@@ -514,9 +514,15 @@ describe("tool.read truncation", () => {
     }),
   )
 
-  it.live("large image files are properly attached without error", () =>
+  it.live("large image files warn until the caller confirms", () =>
     Effect.gen(function* () {
-      const result = yield* exec(FIXTURES_DIR, { filePath: path.join(FIXTURES_DIR, "large-image.png") })
+      const filePath = path.join(FIXTURES_DIR, "large-image.png")
+      const warning = yield* exec(FIXTURES_DIR, { filePath })
+      expect(warning.output).toContain("This image is large")
+      expect(warning.metadata.preflight).toBe(true)
+      expect(warning.attachments).toBeUndefined()
+
+      const result = yield* exec(FIXTURES_DIR, { filePath, confirm: true })
       expect(result.metadata.truncated).toBe(false)
       expect(result.attachments).toBeDefined()
       expect(result.attachments?.length).toBe(1)

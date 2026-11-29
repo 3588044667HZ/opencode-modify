@@ -46,7 +46,6 @@ import { Select } from "@opencode-ai/ui/select"
 import { useDialog } from "@opencode-ai/ui/context/dialog"
 import { ModelSelectorPopover, ModelSelectorPopoverV2 } from "@/components/dialog-select-model"
 import { DialogSelectModelUnpaid } from "@/components/dialog-select-model-unpaid"
-import { DialogSelectModelUnpaidV2 } from "@/components/dialog-select-model-unpaid-v2"
 import { useCommand } from "@/context/command"
 import { usePermission } from "@/context/permission"
 import { useLanguage } from "@/context/language"
@@ -1587,7 +1586,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
                       size="normal"
                       class="h-8 max-w-[170px] min-w-0 px-2 text-13-regular text-text-base"
                       onClick={() => {
-                        dialog.show(() => <DialogSelectModelUnpaid model={props.controls.model.selection} />)
+                        dialog.show(() => <DialogSelectModelUnpaid />)
                       }}
                     >
                       <Show when={props.controls.model.selection.current()?.provider?.id}>
@@ -1755,7 +1754,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
                               class="min-w-0 flex-1 max-w-[320px] text-13-regular text-text-base group"
                               style={control()}
                               onClick={() => {
-                                dialog.show(() => <DialogSelectModelUnpaid model={props.controls.model.selection} />)
+                                dialog.show(() => <DialogSelectModelUnpaid />)
                               }}
                             >
                               <Show when={props.controls.model.selection.current()?.provider?.id}>

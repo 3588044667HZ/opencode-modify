@@ -7,6 +7,7 @@ import { LSP } from "@/lsp/lsp"
 import DESCRIPTION from "./read.txt"
 import { InstanceState } from "@/effect/instance-state"
 import { assertExternalDirectoryEffect } from "./external-directory"
+import { preflightImage } from "./image-preflight"
 import { Instruction } from "../session/instruction"
 import { isPdfAttachment, sniffAttachmentMime } from "@/util/media"
 
@@ -33,6 +34,9 @@ export const Parameters = Schema.Struct({
   limit: Schema.optional(NonNegativeInt).annotate({
     description: "The maximum number of lines to read (defaults to 2000)",
   }),
+  confirm: Schema.optional(Schema.Boolean).annotate({
+    description: "Read the full image even when preflight warns that it is large. Only set after reviewing the warning.",
+  }),
 })
 
 type Display =
@@ -58,6 +62,7 @@ type Metadata = {
   preview: string
   truncated: boolean
   loaded: string[]
+  preflight?: boolean
   display?: Display
 }
 
@@ -304,6 +309,22 @@ export const ReadTool = Tool.define<
       const isImage = SUPPORTED_IMAGE_MIMES.has(mime)
 
       if (isImage || isPdfAttachment(mime)) {
+        const warning = isImage
+          ? preflightImage({ filepath, bytes: Number(stat.size), confirm: params.confirm })
+          : undefined
+        if (warning) {
+          return {
+            title,
+            output: warning,
+            metadata: {
+              preview: warning,
+              truncated: false,
+              loaded: loaded.map((item) => item.filepath),
+              preflight: true,
+            },
+          }
+        }
+
         const bytes = yield* fs.readFile(filepath)
         const msg = isPdfAttachment(mime) ? "PDF read successfully" : "Image read successfully"
         return {
