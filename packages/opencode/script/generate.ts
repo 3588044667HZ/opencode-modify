@@ -7,13 +7,18 @@ const dir = path.resolve(__dirname, "..")
 
 process.chdir(dir)
 
-const modelsUrl = process.env.OPENCODE_MODELS_URL || "https://models.dev"
-const cachePath =
-  process.env.OPENCODE_MODELS_PATH ?? path.join(process.env.USERPROFILE ?? process.env.HOME ?? ".", ".cache", "opencode", "models.json")
+const modelsUrl = process.env.MODELS_SNAPSHOT_URL ?? process.env.OPENCODE_MODELS_URL
+const snapshotPath =
+  process.env.MODELS_DEV_API_JSON ?? process.env.MODELS_SNAPSHOT_PATH ?? process.env.OPENCODE_MODELS_PATH
 
 async function readModelsSnapshot() {
-  if (process.env.MODELS_DEV_API_JSON) {
-    return await Bun.file(process.env.MODELS_DEV_API_JSON).text()
+  if (snapshotPath) return await Bun.file(snapshotPath).text()
+
+  if (!modelsUrl) {
+    console.warn(
+      "No model snapshot configured; building with an empty catalog. Set MODELS_DEV_API_JSON, MODELS_SNAPSHOT_PATH, or MODELS_SNAPSHOT_URL.",
+    )
+    return "{}"
   }
 
   try {
@@ -21,19 +26,12 @@ async function readModelsSnapshot() {
     if (!response.ok) throw new Error(`HTTP ${response.status}`)
     return await response.text()
   } catch (error) {
-    console.warn(`models.dev fetch failed (${error instanceof Error ? error.message : String(error)}); using local cache`)
+    console.warn(
+      `model snapshot fetch failed (${error instanceof Error ? error.message : String(error)}); building with an empty catalog`,
+    )
+    return "{}"
   }
-
-  try {
-    const cached = await Bun.file(cachePath).text()
-    if (cached.trim()) return cached
-  } catch {
-    // fall through to an empty snapshot
-  }
-
-  console.warn(`no models.dev cache at ${cachePath}; building with an empty snapshot`)
-  return "{}"
 }
 
 export const modelsData = await readModelsSnapshot()
-console.log("Loaded models.dev snapshot")
+console.log("Loaded model catalog snapshot")

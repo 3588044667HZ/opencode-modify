@@ -1057,6 +1057,8 @@ export const dict = {
 
   "settings.models.title": "模型",
   "settings.models.description": "可在此处配置模型设置。",
+  "settings.models.snapshot":
+    "未加载模型目录快照。请通过 MODELS_SNAPSHOT_PATH 提供已获授权的快照，或配置 MODELS_SNAPSHOT_URL 并允许联网。",
 
   "settings.agents.title": "智能体",
   "settings.agents.description": "可在此处配置智能体设置。",

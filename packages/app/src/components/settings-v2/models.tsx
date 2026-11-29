@@ -95,6 +95,7 @@ export const SettingsModelsV2: Component = () => {
             fallback={
               <div class="settings-v2-models-status">
                 <span>{language.t("dialog.model.empty")}</span>
+                <span>{language.t("settings.models.snapshot")}</span>
                 <Show when={list.filter()}>
                   <span class="settings-v2-models-status-filter">&quot;{list.filter()}&quot;</span>
                 </Show>

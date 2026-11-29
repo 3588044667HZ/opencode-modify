@@ -6,6 +6,7 @@ import { LayerNodePlatform } from "@opencode-ai/core/effect/app-node-platform"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { Flag } from "@opencode-ai/core/flag/flag"
 import { Global } from "@opencode-ai/core/global"
+import { Hash } from "@opencode-ai/core/util/hash"
 import { ModelsDev } from "@opencode-ai/core/models-dev"
 import { it } from "./lib/effect"
 import { readFile, rm, writeFile, utimes, mkdir } from "fs/promises"
@@ -17,17 +18,24 @@ import path from "path"
 // the suite — never leak the mutation to subsequent test files in the same
 // bun process.
 const ORIGINAL_MODELS_PATH = Flag.OPENCODE_MODELS_PATH
+const ORIGINAL_MODELS_URL = Flag.OPENCODE_MODELS_URL
+const ORIGINAL_SNAPSHOT_URL = Flag.MODELS_SNAPSHOT_URL
 const ORIGINAL_DISABLE_FETCH = Flag.OPENCODE_DISABLE_MODELS_FETCH
+const MODEL_SOURCE = "https://models.test"
 beforeAll(() => {
   Flag.OPENCODE_MODELS_PATH = undefined
+  Flag.OPENCODE_MODELS_URL = undefined
+  Flag.MODELS_SNAPSHOT_URL = MODEL_SOURCE
   Flag.OPENCODE_DISABLE_MODELS_FETCH = true
 })
 afterAll(() => {
   Flag.OPENCODE_MODELS_PATH = ORIGINAL_MODELS_PATH
+  Flag.OPENCODE_MODELS_URL = ORIGINAL_MODELS_URL
+  Flag.MODELS_SNAPSHOT_URL = ORIGINAL_SNAPSHOT_URL
   Flag.OPENCODE_DISABLE_MODELS_FETCH = ORIGINAL_DISABLE_FETCH
 })
 
-const cacheFile = path.join(Global.Path.cache, "models.json")
+const cacheFile = path.join(Global.Path.cache, `models-${Hash.fast(MODEL_SOURCE)}.json`)
 
 const fixture: Record<string, ModelsDev.Provider> = {
   acme: {
@@ -112,6 +120,20 @@ const writeCache = (data: object, mtimeMs?: number) => writeCacheText(JSON.strin
 const provided = <A, E>(state: Ref.Ref<MockState>, eff: Effect.Effect<A, E, ModelsDev.Service>) =>
   eff.pipe(Effect.provide(buildLayer(state)))
 
+const withFetch = <A, E>(effect: Effect.Effect<A, E>) =>
+  Effect.acquireUseRelease(
+    Effect.sync(() => {
+      const previous = Flag.OPENCODE_DISABLE_MODELS_FETCH
+      Flag.OPENCODE_DISABLE_MODELS_FETCH = false
+      return previous
+    }),
+    () => effect,
+    (previous) =>
+      Effect.sync(() => {
+        Flag.OPENCODE_DISABLE_MODELS_FETCH = previous
+      }),
+  )
+
 beforeEach(async () => {
   await rm(cacheFile, { force: true })
 })
@@ -151,6 +173,31 @@ describe("ModelsDev Service", () => {
       expect(result).toEqual({})
       const final = yield* Ref.get(state)
       expect(final.calls).toEqual([])
+    }),
+  )
+
+  it.live("does not read an ambient cache without a configured snapshot source", () =>
+    Effect.gen(function* () {
+      yield* writeCache(fixture)
+      const state = yield* Ref.make(initialState)
+      const result = yield* Effect.acquireUseRelease(
+        Effect.sync(() => {
+          const previous = Flag.MODELS_SNAPSHOT_URL
+          Flag.MODELS_SNAPSHOT_URL = undefined
+          return previous
+        }),
+        () =>
+          provided(
+            state,
+            ModelsDev.Service.use((s) => s.get()),
+          ),
+        (previous) =>
+          Effect.sync(() => {
+            Flag.MODELS_SNAPSHOT_URL = previous
+          }),
+      )
+      expect(result).toEqual({})
+      expect((yield* Ref.get(state)).calls).toEqual([])
     }),
   )
 
@@ -217,22 +264,24 @@ describe("ModelsDev Service", () => {
     Effect.gen(function* () {
       yield* writeCache(fixture)
       const state = yield* Ref.make({ ...initialState, body: JSON.stringify(fixture2) })
-      const result = yield* provided(
-        state,
-        Effect.gen(function* () {
-          const svc = yield* ModelsDev.Service
-          const before = yield* svc.get()
-          yield* svc.refresh(true)
-          const after = yield* svc.get()
-          return { before, after }
-        }),
+      const result = yield* withFetch(
+        provided(
+          state,
+          Effect.gen(function* () {
+            const svc = yield* ModelsDev.Service
+            const before = yield* svc.get()
+            yield* svc.refresh(true)
+            const after = yield* svc.get()
+            return { before, after }
+          }),
+        ),
       )
       expect(result.before).toEqual(fixture)
       expect(result.after).toEqual(fixture2)
       const final = yield* Ref.get(state)
       expect(final.calls.length).toBe(1)
       expect(final.calls[0].url).toContain("/api.json")
-      expect(final.calls[0].userAgent).toContain("/cli")
+      expect(final.calls[0].userAgent).toContain("opencode/")
     }),
   )
 
@@ -255,13 +304,15 @@ describe("ModelsDev Service", () => {
       // Stale: mtime 10 minutes ago, beyond the 5-minute TTL.
       yield* writeCache(fixture, Date.now() - 10 * 60 * 1000)
       const state = yield* Ref.make({ ...initialState, body: JSON.stringify(fixture2) })
-      const after = yield* provided(
-        state,
-        Effect.gen(function* () {
-          const svc = yield* ModelsDev.Service
-          yield* svc.refresh(false)
-          return yield* svc.get()
-        }),
+      const after = yield* withFetch(
+        provided(
+          state,
+          Effect.gen(function* () {
+            const svc = yield* ModelsDev.Service
+            yield* svc.refresh(false)
+            return yield* svc.get()
+          }),
+        ),
       )
       const final = yield* Ref.get(state)
       expect(final.calls.length).toBe(1)
@@ -273,13 +324,15 @@ describe("ModelsDev Service", () => {
     Effect.gen(function* () {
       yield* writeCache(fixture)
       const state = yield* Ref.make({ ...initialState, status: 500, body: "boom" })
-      const result = yield* provided(
-        state,
-        Effect.gen(function* () {
-          const svc = yield* ModelsDev.Service
-          yield* svc.refresh(true)
-          return yield* svc.get()
-        }),
+      const result = yield* withFetch(
+        provided(
+          state,
+          Effect.gen(function* () {
+            const svc = yield* ModelsDev.Service
+            yield* svc.refresh(true)
+            return yield* svc.get()
+          }),
+        ),
       )
       expect(result).toEqual(fixture)
       // retryTransient retries 5xx, so calls may be > 1.
