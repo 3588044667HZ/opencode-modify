@@ -19,11 +19,12 @@ const it = testEffect(Layer.empty)
 
 const instructionLayer = (input: {
   config: string
+  home?: string
   locationServiceLayer: Layer.Layer<Location.Service>
   filesystemLayer?: Layer.Layer<FSUtil.Service>
 }) =>
   AppNodeBuilder.build(LayerNode.group([SystemContextRegistry.node, InstructionContext.node]), [
-    [Global.node, Global.layerWith({ config: input.config })],
+    [Global.node, Global.layerWith({ config: input.config, home: input.home ?? path.join(input.config, "home") })],
     [Location.node, input.locationServiceLayer],
     ...(input.filesystemLayer ? [[FSUtil.node, input.filesystemLayer] as const] : []),
   ])
@@ -214,7 +215,7 @@ describe("InstructionContext", () => {
 
   it.effect("canonicalizes upward discovery boundaries", () =>
     Effect.gen(function* () {
-      let observed: { targets: string[]; start: string; stop?: string } | undefined
+      const observed: { targets: string[]; start: string; stop?: string }[] = []
       const observingFS = Layer.effect(
         FSUtil.Service,
         FSUtil.Service.pipe(
@@ -223,7 +224,7 @@ describe("InstructionContext", () => {
               ...fs,
               up: (options) =>
                 Effect.sync(() => {
-                  observed = options
+                  observed.push(options)
                   return []
                 }),
             }),
@@ -247,11 +248,18 @@ describe("InstructionContext", () => {
         ),
       )
 
-      expect(observed).toEqual({
-        targets: ["AGENTS.md"],
-        start: FSUtil.resolve("/repo"),
-        stop: FSUtil.resolve("/repo"),
-      })
+      expect(observed).toEqual([
+        {
+          targets: ["AGENTS.md"],
+          start: FSUtil.resolve("/repo"),
+          stop: FSUtil.resolve("/repo"),
+        },
+        {
+          targets: ["CLAUDE.md"],
+          start: FSUtil.resolve("/repo"),
+          stop: FSUtil.resolve("/repo"),
+        },
+      ])
     }),
   )
 
@@ -319,5 +327,220 @@ describe("InstructionContext", () => {
 
       expect(scanned).toBe(false)
     }),
+  )
+
+  it.live("falls back to the global ~/.claude/CLAUDE.md when AGENTS.md is absent", () =>
+    Effect.acquireRelease(
+      Effect.promise(() => tmpdir()),
+      (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
+    ).pipe(
+      Effect.flatMap((tmp) =>
+        Effect.gen(function* () {
+          const home = path.join(tmp.path, "home")
+          const config = path.join(tmp.path, "config")
+          const directory = path.join(tmp.path, "project")
+          const globalFile = path.join(home, ".claude", "CLAUDE.md")
+          yield* Effect.promise(async () => {
+            await fs.mkdir(path.dirname(globalFile), { recursive: true })
+            await fs.mkdir(directory, { recursive: true })
+            await fs.writeFile(globalFile, "global claude")
+          })
+
+          const context = yield* SystemContextRegistry.Service.pipe(
+            Effect.flatMap((service) => service.load()),
+            Effect.provide(
+              instructionLayer({
+                config,
+                home,
+                locationServiceLayer: Layer.succeed(
+                  Location.Service,
+                  Location.Service.of(location({ directory: AbsolutePath.make(directory) })),
+                ),
+              }),
+            ),
+          )
+
+          expect((yield* SystemContext.initialize(context)).baseline).toBe(
+            `Instructions from: ${globalFile}\nglobal claude`,
+          )
+        }),
+      ),
+    ),
+  )
+
+  it.live("prefers the global AGENTS.md over the global CLAUDE.md", () =>
+    Effect.acquireRelease(
+      Effect.promise(() => tmpdir()),
+      (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
+    ).pipe(
+      Effect.flatMap((tmp) =>
+        Effect.gen(function* () {
+          const home = path.join(tmp.path, "home")
+          const config = path.join(tmp.path, "config")
+          const directory = path.join(tmp.path, "project")
+          const globalFile = path.join(config, "AGENTS.md")
+          const claudeFile = path.join(home, ".claude", "CLAUDE.md")
+          yield* Effect.promise(async () => {
+            await fs.mkdir(config, { recursive: true })
+            await fs.mkdir(path.dirname(claudeFile), { recursive: true })
+            await fs.mkdir(directory, { recursive: true })
+            await fs.writeFile(globalFile, "global agents")
+            await fs.writeFile(claudeFile, "global claude")
+          })
+
+          const context = yield* SystemContextRegistry.Service.pipe(
+            Effect.flatMap((service) => service.load()),
+            Effect.provide(
+              instructionLayer({
+                config,
+                home,
+                locationServiceLayer: Layer.succeed(
+                  Location.Service,
+                  Location.Service.of(location({ directory: AbsolutePath.make(directory) })),
+                ),
+              }),
+            ),
+          )
+
+          const baseline = (yield* SystemContext.initialize(context)).baseline
+          expect(baseline).toBe(`Instructions from: ${globalFile}\nglobal agents`)
+          expect(baseline).not.toContain(claudeFile)
+        }),
+      ),
+    ),
+  )
+
+  it.live("falls back to project CLAUDE.md files when no AGENTS.md exists", () =>
+    Effect.acquireRelease(
+      Effect.promise(() => tmpdir()),
+      (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
+    ).pipe(
+      Effect.flatMap((tmp) =>
+        Effect.gen(function* () {
+          const config = path.join(tmp.path, "config")
+          const project = path.join(tmp.path, "project")
+          const directory = path.join(project, "packages", "core")
+          const projectFile = path.join(project, "CLAUDE.md")
+          const packageFile = path.join(directory, "CLAUDE.md")
+          yield* Effect.promise(async () => {
+            await fs.mkdir(directory, { recursive: true })
+            await fs.writeFile(projectFile, "project claude")
+            await fs.writeFile(packageFile, "package claude")
+          })
+
+          const context = yield* SystemContextRegistry.Service.pipe(
+            Effect.flatMap((service) => service.load()),
+            Effect.provide(
+              instructionLayer({
+                config,
+                locationServiceLayer: Layer.succeed(
+                  Location.Service,
+                  Location.Service.of(
+                    location(
+                      { directory: AbsolutePath.make(directory) },
+                      { projectDirectory: AbsolutePath.make(project) },
+                    ),
+                  ),
+                ),
+              }),
+            ),
+          )
+
+          expect((yield* SystemContext.initialize(context)).baseline).toBe(
+            [
+              `Instructions from: ${packageFile}\npackage claude`,
+              `Instructions from: ${projectFile}\nproject claude`,
+            ].join("\n\n"),
+          )
+        }),
+      ),
+    ),
+  )
+
+  it.live("prefers project AGENTS.md files over CLAUDE.md files", () =>
+    Effect.acquireRelease(
+      Effect.promise(() => tmpdir()),
+      (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
+    ).pipe(
+      Effect.flatMap((tmp) =>
+        Effect.gen(function* () {
+          const config = path.join(tmp.path, "config")
+          const project = path.join(tmp.path, "project")
+          const directory = path.join(project, "packages", "core")
+          const agentsFile = path.join(project, "AGENTS.md")
+          const claudeFile = path.join(directory, "CLAUDE.md")
+          yield* Effect.promise(async () => {
+            await fs.mkdir(directory, { recursive: true })
+            await fs.writeFile(agentsFile, "project agents")
+            await fs.writeFile(claudeFile, "package claude")
+          })
+
+          const context = yield* SystemContextRegistry.Service.pipe(
+            Effect.flatMap((service) => service.load()),
+            Effect.provide(
+              instructionLayer({
+                config,
+                locationServiceLayer: Layer.succeed(
+                  Location.Service,
+                  Location.Service.of(
+                    location(
+                      { directory: AbsolutePath.make(directory) },
+                      { projectDirectory: AbsolutePath.make(project) },
+                    ),
+                  ),
+                ),
+              }),
+            ),
+          )
+
+          const baseline = (yield* SystemContext.initialize(context)).baseline
+          expect(baseline).toBe(`Instructions from: ${agentsFile}\nproject agents`)
+          expect(baseline).not.toContain(claudeFile)
+        }),
+      ),
+    ),
+  )
+
+  it.live("does not duplicate an instruction file shared by global and project discovery", () =>
+    Effect.acquireRelease(
+      Effect.promise(() => tmpdir()),
+      (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
+    ).pipe(
+      Effect.flatMap((tmp) =>
+        Effect.gen(function* () {
+          const home = path.join(tmp.path, "home")
+          const config = path.join(tmp.path, "config")
+          const directory = path.join(home, ".claude")
+          const instructionFile = path.join(directory, "CLAUDE.md")
+          yield* Effect.promise(async () => {
+            await fs.mkdir(directory, { recursive: true })
+            await fs.writeFile(instructionFile, "shared")
+          })
+
+          const context = yield* SystemContextRegistry.Service.pipe(
+            Effect.flatMap((service) => service.load()),
+            Effect.provide(
+              instructionLayer({
+                config,
+                home,
+                locationServiceLayer: Layer.succeed(
+                  Location.Service,
+                  Location.Service.of(
+                    location(
+                      { directory: AbsolutePath.make(directory) },
+                      { projectDirectory: AbsolutePath.make(directory) },
+                    ),
+                  ),
+                ),
+              }),
+            ),
+          )
+
+          expect((yield* SystemContext.initialize(context)).baseline).toBe(
+            `Instructions from: ${instructionFile}\nshared`,
+          )
+        }),
+      ),
+    ),
   )
 })

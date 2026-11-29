@@ -869,6 +869,31 @@ describe("SessionRunnerLLM", () => {
     }),
   )
 
+  it.effect("applies selected agent instructions", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const agent = yield* AgentV2.Service
+      yield* agent.transform((editor) => {
+        editor.update(AgentV2.ID.make("build"), (item) => {
+          item.mode = "primary"
+          item.system = "Build instructions"
+          Object.assign(item, { instructions: { selected: "Build selected", unselected: "Leave build" } })
+        })
+      })
+      const session = yield* SessionV2.Service
+      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "First" }), resume: false })
+
+      requests.length = 0
+      response = fragmentFixture("text", "text-build", ["Done"]).completeEvents
+      yield* session.resume(sessionID)
+      expect(requests.at(-1)?.system.map((part) => part.text)).toEqual([
+        "Build instructions",
+        "Initial context",
+        "Build selected",
+      ])
+    }),
+  )
+
   it.effect("updates selected-agent skill guidance after an agent switch", () =>
     Effect.gen(function* () {
       yield* setup

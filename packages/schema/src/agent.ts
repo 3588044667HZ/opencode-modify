@@ -22,6 +22,10 @@ export const Info = Schema.Struct({
   model: Model.Ref.pipe(optional),
   request: Provider.Request,
   system: Schema.String.pipe(optional),
+  instructions: Schema.Union([
+    Schema.String,
+    Schema.Struct({ selected: Schema.String, unselected: Schema.String }),
+  ]).pipe(optional),
   description: Schema.String.pipe(optional),
   mode: Schema.Literals(["subagent", "primary", "all"]),
   hidden: Schema.Boolean,

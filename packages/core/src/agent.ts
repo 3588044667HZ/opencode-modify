@@ -14,6 +14,16 @@ export const Color = Agent.Color
 export const Info = Agent.Info
 export type Info = Agent.Info
 
+export function instructionText(info: Info | undefined) {
+  if (!info?.instructions) return undefined
+  if (typeof info.instructions === "string")
+    return {
+      selected: info.instructions,
+      unselected: `You are no longer the ${info.id} agent. Stop following the instructions you were given as the ${info.id} agent. Keep following anything the user asked for.`,
+    }
+  return info.instructions
+}
+
 export interface Selection {
   readonly id: ID
   readonly info: Info | undefined

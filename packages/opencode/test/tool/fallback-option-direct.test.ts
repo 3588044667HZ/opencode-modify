@@ -77,9 +77,10 @@ describe("tool.fallback_option_direct", () => {
       if (!def) throw new Error("fallback_option_direct is not registered")
 
       const result = yield* def.execute({}, ctx((yield* agents.defaultInfo()).name))
+      const expected = yield* Effect.promise(() => Bun.file(fixture).text())
 
-      expect(result.output).toBe(yield* Effect.promise(() => Bun.file(fixture).text()))
-      expect(result.metadata).toMatchObject({ tools: ["edit", "write", "apply_patch"] })
+      expect(result.output).toBe(expected)
+      expect(result.metadata).toMatchObject({ tools: ["edit", "write"] })
     }),
   )
 
@@ -90,9 +91,9 @@ describe("tool.fallback_option_direct", () => {
       const ids = (yield* registry.tools(modelInput(yield* agents.defaultInfo()))).map((tool) => tool.id)
 
       expect(ids).toContain(FallbackOptionDirectTool.NAME)
+      expect(ids).toContain("apply_patch")
       expect(ids).not.toContain("edit")
       expect(ids).not.toContain("write")
-      expect(ids).not.toContain("apply_patch")
 
       // 隐藏只影响展示：注册表完整保留三个真实工具用于调用解析。
       const all = (yield* registry.all()).map((tool) => tool.id)

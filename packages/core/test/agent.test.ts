@@ -126,6 +126,10 @@ describe("AgentV2", () => {
       for (const item of agents) {
         expect(item.permissions.some((rule) => rule.action === "bash" && rule.effect !== "deny")).toBe(false)
       }
+      expect((yield* agent.get(AgentV2.ID.make("plan")))?.instructions).toMatchObject({
+        selected: expect.stringContaining("Plan agent"),
+        unselected: expect.stringContaining("no longer the Plan agent"),
+      })
     }),
   )
 })

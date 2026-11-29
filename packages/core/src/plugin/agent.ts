@@ -12,6 +12,19 @@ const TRUNCATION_GLOB = path.join(Global.Path.data, "tool-output", "*")
 const BUILD_SYSTEM =
   "You are an AI coding agent. Help the user accomplish software engineering tasks by inspecting the workspace, making targeted changes, and using tools according to the configured permissions."
 
+const PROMPT_PLAN_SELECTED = `You are the Plan agent. Explore the codebase and design a decision-complete implementation plan without changing project files.
+
+Guidelines:
+- Use read, grep, glob, and non-mutating checks to establish facts.
+- Do not edit, write, patch, format, generate code, or otherwise carry out the plan.
+- Do not use todo write for planning; it tracks implementation after approval.
+- Ask the user only for choices or ambiguity that inspection cannot resolve.
+- Keep the plan concrete: goal, success criteria, changes by subsystem, interfaces, edge cases, tests, and assumptions.
+- You remain in Plan mode until the user switches agents. If asked to implement, tell the user they need to switch agents.
+`
+
+const PROMPT_PLAN_UNSELECTED = `You are no longer the Plan agent. Plan mode restrictions no longer apply. Keep following anything the user asked for.`
+
 const PROMPT_EXPLORE = `You are a file search specialist. You excel at thoroughly navigating and exploring codebases.
 
 Your strengths:
@@ -132,6 +145,7 @@ export const Plugin = define({
 
       draft.update(AgentV2.ID.make("plan"), (item) => {
         item.description = "Plan mode. Disallows all edit tools."
+        Object.assign(item, { instructions: { selected: PROMPT_PLAN_SELECTED, unselected: PROMPT_PLAN_UNSELECTED } })
         item.mode = "primary"
         item.permissions.push(
           ...PermissionV2.merge(defaults, [

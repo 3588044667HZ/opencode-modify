@@ -37,6 +37,18 @@ const layer = Layer.effectDiscard(
         removed: () => "Previously loaded instructions no longer apply.",
       })
 
+    const globalInstruction = Effect.fnUntraced(function* () {
+      const agents = yield* fs.resolve(join(global.config, "AGENTS.md"))
+      if (yield* fs.existsSafe(agents)) return agents
+      return yield* fs.resolve(join(global.home, ".claude", "CLAUDE.md"))
+    })
+
+    const projectInstructions = Effect.fnUntraced(function* (start: string, stop: string) {
+      const agents = yield* fs.up({ targets: ["AGENTS.md"], start, stop })
+      if (agents.length > 0) return agents
+      return yield* fs.up({ targets: ["CLAUDE.md"], start, stop })
+    })
+
     const observe = Effect.fn("InstructionContext.observe")(function* () {
       const start = yield* fs.resolve(location.directory)
       const stop = yield* fs.resolve(location.project.directory)
@@ -45,17 +57,11 @@ const layer = Layer.effectDiscard(
         fromProject === "" || (fromProject !== ".." && !fromProject.startsWith(`..${sep}`) && !isAbsolute(fromProject))
       const discovered = new Set(
         yield* Effect.forEach(
-          Flag.OPENCODE_DISABLE_PROJECT_CONFIG || !insideProject
-            ? []
-            : yield* fs.up({
-                targets: ["AGENTS.md"],
-                start,
-                stop,
-              }),
+          Flag.OPENCODE_DISABLE_PROJECT_CONFIG || !insideProject ? [] : yield* projectInstructions(start, stop),
           fs.resolve,
         ),
       )
-      const paths = Array.dedupe([yield* fs.resolve(join(global.config, "AGENTS.md")), ...discovered])
+      const paths = Array.dedupe([yield* globalInstruction(), ...discovered])
       const files = yield* Effect.forEach(
         paths,
         (path) =>

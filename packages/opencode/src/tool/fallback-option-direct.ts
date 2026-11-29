@@ -5,7 +5,7 @@ export const NAME = "fallback_option_direct"
 
 // 语义工具失败时的统一回退提示；仅 edit_batch / blast_radius / read_view 在特定错误上追加。
 export const FALLBACK_HINT =
-  "hint: call fallback_option_direct to get the hidden direct text tools (edit, write, apply_patch)."
+  "hint: call fallback_option_direct to get the hidden direct text tools (edit, write)."
 
 const DESCRIPTION = `Reveal the definitions of hidden direct tools that operate on text and bypass the semantic engine.
 

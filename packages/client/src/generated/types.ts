@@ -149,6 +149,7 @@ export type AgentsListOutput = {
       readonly body: { readonly [x: string]: JsonValue }
     }
     readonly system?: string
+    readonly instructions?: string | { readonly selected: string; readonly unselected: string }
     readonly description?: string
     readonly mode: "subagent" | "primary" | "all"
     readonly hidden: boolean
