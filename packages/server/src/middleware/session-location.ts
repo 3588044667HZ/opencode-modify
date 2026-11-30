@@ -10,7 +10,7 @@ import { Effect, Layer, Schema } from "effect"
 import { HttpRouter } from "effect/unstable/http"
 import { HttpApiMiddleware } from "effect/unstable/httpapi"
 import { InvalidRequestError, SessionNotFoundError } from "@opencode-ai/protocol/errors"
-import type { LocationServices } from "../location"
+import { normalizeDirectory, type LocationServices } from "../location"
 
 export class SessionLocationMiddleware extends HttpApiMiddleware.Service<
   SessionLocationMiddleware,
@@ -55,7 +55,7 @@ export const sessionLocationLayer = Layer.effect(
           Effect.provide(
             locations.get(
               Location.Ref.make({
-                directory: AbsolutePath.make(row.directory),
+                directory: AbsolutePath.make(normalizeDirectory(row.directory)),
                 workspaceID: row.workspaceID ? WorkspaceV2.ID.make(row.workspaceID) : undefined,
               }),
             ),

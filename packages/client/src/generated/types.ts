@@ -408,76 +408,151 @@ export type SessionsSwitchModelOutput = void
 export type SessionsPromptInput = {
   readonly sessionID: { readonly sessionID: string }["sessionID"]
   readonly id?: {
-    readonly id?: string | null
-    readonly prompt: {
-      readonly text: string
-      readonly files?: ReadonlyArray<{
-        readonly uri: string
-        readonly name?: string
-        readonly description?: string
-        readonly source?: { readonly start: number; readonly end: number; readonly text: string }
-      }>
-      readonly agents?: ReadonlyArray<{
-        readonly name: string
-        readonly source?: { readonly start: number; readonly end: number; readonly text: string }
-      }>
-    }
-    readonly delivery?: "steer" | "queue" | null
-    readonly resume?: boolean | null
+    readonly id?: string | undefined
+    readonly text: string
+    readonly files?:
+      | ReadonlyArray<{
+          readonly uri: string
+          readonly name?: string | undefined
+          readonly description?: string | undefined
+          readonly mention?: { readonly start: number; readonly end: number; readonly text: string } | undefined
+        }>
+      | undefined
+    readonly agents?:
+      | ReadonlyArray<{
+          readonly name: string
+          readonly mention?: { readonly start: number; readonly end: number; readonly text: string } | undefined
+        }>
+      | undefined
+    readonly metadata?: { readonly [x: string]: unknown } | undefined
+    readonly delivery?: "steer" | "queue" | undefined
+    readonly resume?: boolean | undefined
   }["id"]
-  readonly prompt: {
-    readonly id?: string | null
-    readonly prompt: {
-      readonly text: string
-      readonly files?: ReadonlyArray<{
-        readonly uri: string
-        readonly name?: string
-        readonly description?: string
-        readonly source?: { readonly start: number; readonly end: number; readonly text: string }
-      }>
-      readonly agents?: ReadonlyArray<{
-        readonly name: string
-        readonly source?: { readonly start: number; readonly end: number; readonly text: string }
-      }>
-    }
-    readonly delivery?: "steer" | "queue" | null
-    readonly resume?: boolean | null
-  }["prompt"]
+  readonly text: {
+    readonly id?: string | undefined
+    readonly text: string
+    readonly files?:
+      | ReadonlyArray<{
+          readonly uri: string
+          readonly name?: string | undefined
+          readonly description?: string | undefined
+          readonly mention?: { readonly start: number; readonly end: number; readonly text: string } | undefined
+        }>
+      | undefined
+    readonly agents?:
+      | ReadonlyArray<{
+          readonly name: string
+          readonly mention?: { readonly start: number; readonly end: number; readonly text: string } | undefined
+        }>
+      | undefined
+    readonly metadata?: { readonly [x: string]: unknown } | undefined
+    readonly delivery?: "steer" | "queue" | undefined
+    readonly resume?: boolean | undefined
+  }["text"]
+  readonly files?: {
+    readonly id?: string | undefined
+    readonly text: string
+    readonly files?:
+      | ReadonlyArray<{
+          readonly uri: string
+          readonly name?: string | undefined
+          readonly description?: string | undefined
+          readonly mention?: { readonly start: number; readonly end: number; readonly text: string } | undefined
+        }>
+      | undefined
+    readonly agents?:
+      | ReadonlyArray<{
+          readonly name: string
+          readonly mention?: { readonly start: number; readonly end: number; readonly text: string } | undefined
+        }>
+      | undefined
+    readonly metadata?: { readonly [x: string]: unknown } | undefined
+    readonly delivery?: "steer" | "queue" | undefined
+    readonly resume?: boolean | undefined
+  }["files"]
+  readonly agents?: {
+    readonly id?: string | undefined
+    readonly text: string
+    readonly files?:
+      | ReadonlyArray<{
+          readonly uri: string
+          readonly name?: string | undefined
+          readonly description?: string | undefined
+          readonly mention?: { readonly start: number; readonly end: number; readonly text: string } | undefined
+        }>
+      | undefined
+    readonly agents?:
+      | ReadonlyArray<{
+          readonly name: string
+          readonly mention?: { readonly start: number; readonly end: number; readonly text: string } | undefined
+        }>
+      | undefined
+    readonly metadata?: { readonly [x: string]: unknown } | undefined
+    readonly delivery?: "steer" | "queue" | undefined
+    readonly resume?: boolean | undefined
+  }["agents"]
+  readonly metadata?: {
+    readonly id?: string | undefined
+    readonly text: string
+    readonly files?:
+      | ReadonlyArray<{
+          readonly uri: string
+          readonly name?: string | undefined
+          readonly description?: string | undefined
+          readonly mention?: { readonly start: number; readonly end: number; readonly text: string } | undefined
+        }>
+      | undefined
+    readonly agents?:
+      | ReadonlyArray<{
+          readonly name: string
+          readonly mention?: { readonly start: number; readonly end: number; readonly text: string } | undefined
+        }>
+      | undefined
+    readonly metadata?: { readonly [x: string]: unknown } | undefined
+    readonly delivery?: "steer" | "queue" | undefined
+    readonly resume?: boolean | undefined
+  }["metadata"]
   readonly delivery?: {
-    readonly id?: string | null
-    readonly prompt: {
-      readonly text: string
-      readonly files?: ReadonlyArray<{
-        readonly uri: string
-        readonly name?: string
-        readonly description?: string
-        readonly source?: { readonly start: number; readonly end: number; readonly text: string }
-      }>
-      readonly agents?: ReadonlyArray<{
-        readonly name: string
-        readonly source?: { readonly start: number; readonly end: number; readonly text: string }
-      }>
-    }
-    readonly delivery?: "steer" | "queue" | null
-    readonly resume?: boolean | null
+    readonly id?: string | undefined
+    readonly text: string
+    readonly files?:
+      | ReadonlyArray<{
+          readonly uri: string
+          readonly name?: string | undefined
+          readonly description?: string | undefined
+          readonly mention?: { readonly start: number; readonly end: number; readonly text: string } | undefined
+        }>
+      | undefined
+    readonly agents?:
+      | ReadonlyArray<{
+          readonly name: string
+          readonly mention?: { readonly start: number; readonly end: number; readonly text: string } | undefined
+        }>
+      | undefined
+    readonly metadata?: { readonly [x: string]: unknown } | undefined
+    readonly delivery?: "steer" | "queue" | undefined
+    readonly resume?: boolean | undefined
   }["delivery"]
   readonly resume?: {
-    readonly id?: string | null
-    readonly prompt: {
-      readonly text: string
-      readonly files?: ReadonlyArray<{
-        readonly uri: string
-        readonly name?: string
-        readonly description?: string
-        readonly source?: { readonly start: number; readonly end: number; readonly text: string }
-      }>
-      readonly agents?: ReadonlyArray<{
-        readonly name: string
-        readonly source?: { readonly start: number; readonly end: number; readonly text: string }
-      }>
-    }
-    readonly delivery?: "steer" | "queue" | null
-    readonly resume?: boolean | null
+    readonly id?: string | undefined
+    readonly text: string
+    readonly files?:
+      | ReadonlyArray<{
+          readonly uri: string
+          readonly name?: string | undefined
+          readonly description?: string | undefined
+          readonly mention?: { readonly start: number; readonly end: number; readonly text: string } | undefined
+        }>
+      | undefined
+    readonly agents?:
+      | ReadonlyArray<{
+          readonly name: string
+          readonly mention?: { readonly start: number; readonly end: number; readonly text: string } | undefined
+        }>
+      | undefined
+    readonly metadata?: { readonly [x: string]: unknown } | undefined
+    readonly delivery?: "steer" | "queue" | undefined
+    readonly resume?: boolean | undefined
   }["resume"]
 }
 

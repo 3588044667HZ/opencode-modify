@@ -1,6 +1,5 @@
 import { SessionMessage } from "@opencode-ai/schema/session-message"
 import { SessionInput } from "@opencode-ai/schema/session-input"
-import { PromptInput } from "@opencode-ai/schema/prompt-input"
 import { Session } from "@opencode-ai/schema/session"
 import { Project } from "@opencode-ai/schema/project"
 import { AbsolutePath, NonNegativeInt, PositiveInt, RelativePath, statics } from "@opencode-ai/schema/schema"
@@ -103,6 +102,36 @@ export const SessionsQuery = Schema.Struct({
   cursor: SessionsQueryCursor.pipe(Schema.optional),
 }).annotate({ identifier: "SessionsQuery" })
 
+const PromptMention = Schema.Struct({
+  start: Schema.Finite,
+  end: Schema.Finite,
+  text: Schema.String,
+})
+
+export const PromptRequest = Schema.Struct({
+  id: SessionMessage.ID.pipe(Schema.optional),
+  text: Schema.String,
+  files: Schema.Array(
+    Schema.Struct({
+      uri: Schema.String,
+      name: Schema.String.pipe(Schema.optional),
+      description: Schema.String.pipe(Schema.optional),
+      mention: PromptMention.pipe(Schema.optional),
+    }),
+  ).pipe(Schema.optional),
+  agents: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      mention: PromptMention.pipe(Schema.optional),
+    }),
+  ).pipe(Schema.optional),
+  metadata: Schema.Record(Schema.String, Schema.Unknown).pipe(Schema.optional),
+  delivery: SessionInput.Delivery.pipe(Schema.optional),
+  resume: Schema.Boolean.pipe(Schema.optional),
+}).annotate({ identifier: "SessionPromptRequest" })
+
+export type PromptRequest = typeof PromptRequest.Type
+
 export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S>(sessionLocationMiddleware: Context.Key<I, S>) =>
   HttpApiGroup.make("server.session")
     .add(
@@ -204,12 +233,7 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S>(sessionLo
     .add(
       HttpApiEndpoint.post("session.prompt", "/api/session/:sessionID/prompt", {
         params: { sessionID: Session.ID },
-        payload: Schema.Struct({
-          id: SessionMessage.ID.pipe(Schema.optional),
-          prompt: PromptInput.Prompt,
-          delivery: SessionInput.Delivery.pipe(Schema.optional),
-          resume: Schema.Boolean.pipe(Schema.optional),
-        }),
+        payload: PromptRequest,
         success: Schema.Struct({ data: SessionInput.Admitted }),
         error: [ConflictError, SessionNotFoundError],
       })
