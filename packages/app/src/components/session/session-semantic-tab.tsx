@@ -59,6 +59,7 @@ export const SessionSemanticTab: Component = () => {
   }
 
   const loadConfig = async () => {
+    if ((await sdk().protocol) !== "v1") return
     try {
       const result = await sdk().client.config.get()
       const semantic = result.data?.semantic
@@ -76,6 +77,10 @@ export const SessionSemanticTab: Component = () => {
     }
   }
   const refresh = async () => {
+    if ((await sdk().protocol) !== "v1") {
+      apply({ status: "disabled", progress: 0 })
+      return
+    }
     setState("loading", true)
     try {
       const result = await sdk().client.semantic.status()
@@ -93,6 +98,7 @@ export const SessionSemanticTab: Component = () => {
 
   const loadLogs = async () => {
     if (!sdk().directory || state.logsLoading) return
+    if ((await sdk().protocol) !== "v1") return
     setState("logsLoading", true)
     try {
       const result = await sdk().client.semantic.logs()
@@ -133,6 +139,7 @@ export const SessionSemanticTab: Component = () => {
 
   const warmup = async () => {
     if (state.warming || active() || status() === "disabled") return
+    if ((await sdk().protocol) !== "v1") return
     setState("warming", true)
     try {
       const result = await sdk().client.semantic.warmup()

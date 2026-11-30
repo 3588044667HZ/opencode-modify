@@ -10,7 +10,13 @@ import type {
 import { QueryClient } from "@tanstack/solid-query"
 import { canDisposeDirectory, pickDirectoriesToEvict } from "./global-sync/eviction"
 import { estimateRootSessionTotal, loadRootSessions } from "./global-sync/session-load"
-import { loadActiveSessionsQuery, loadMcpQuery, loadMcpResourcesQuery, seedActiveSessionStatuses } from "./server-sync"
+import {
+  loadActiveSessionsQuery,
+  loadLspQuery,
+  loadMcpQuery,
+  loadMcpResourcesQuery,
+  seedActiveSessionStatuses,
+} from "./server-sync"
 import { ServerScope } from "@/utils/server-scope"
 import { createServerSession } from "./server-session"
 import type { ServerApi } from "@/utils/server"
@@ -62,6 +68,26 @@ describe("MCP queries", () => {
 
     expect(calls).toEqual([{ location: { directory: "/project" } }])
     expect(result).toEqual({ "docs:docs://guide": { server: "docs", name: "Guide", uri: "docs://guide" } })
+  })
+})
+
+describe("LSP query", () => {
+  test("does not call the legacy LSP endpoint on v2", async () => {
+    let calls = 0
+    const sdk = {
+      lsp: {
+        status: async () => {
+          calls++
+          return { data: [] }
+        },
+      },
+    } as unknown as OpencodeClient
+    const result = await new QueryClient().fetchQuery(
+      loadLspQuery(ServerScope.local, "/project", sdk, Promise.resolve("v2")),
+    )
+
+    expect(result).toEqual([])
+    expect(calls).toBe(0)
   })
 })
 

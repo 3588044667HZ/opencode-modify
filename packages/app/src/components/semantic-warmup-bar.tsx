@@ -54,13 +54,12 @@ export function SemanticWarmupBar(props: { class?: string }) {
       (directory) => {
         // 目录切换后旧目录的 idle 结论不再适用，等新目录的状态返回
         setIdle(false)
-        void sdk()
-          .client.semantic.status()
-          .then((result) => {
-            if (directory !== sdk().directory || !result.data) return
-            apply(directory, result.data)
-          })
-          .catch(() => {})
+        void (async () => {
+          if ((await sdk().protocol) !== "v1") return
+          const result = await sdk().client.semantic.status().catch(() => undefined)
+          if (directory !== sdk().directory || !result?.data) return
+          apply(directory, result.data)
+        })()
       },
     ),
   )

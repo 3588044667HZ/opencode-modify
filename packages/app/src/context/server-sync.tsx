@@ -144,10 +144,18 @@ export const loadMcpResourcesQuery = (
     placeholderData: {},
   })
 
-export const loadLspQuery = (scope: ServerScope, directory: string, sdk: OpencodeClient) =>
+export const loadLspQuery = (
+  scope: ServerScope,
+  directory: string,
+  sdk: OpencodeClient,
+  protocol: Promise<"v1" | "v2">,
+) =>
   queryOptions({
     queryKey: [scope, directory, "lsp"] as const,
-    queryFn: () => sdk.lsp.status().then((r) => r.data ?? []),
+    queryFn: async () => {
+      if ((await protocol) === "v2") return []
+      return sdk.lsp.status().then((r) => r.data ?? [])
+    },
   })
 
 export const loadActiveSessionsQuery = (
@@ -216,7 +224,7 @@ function makeQueryOptionsApi(
     mcp: (directory: PathKey) => loadMcpQuery(scope, directory, serverAPI.mcp, sdkFor(directory), protocol),
     mcpResources: (directory: PathKey) =>
       loadMcpResourcesQuery(scope, directory, serverAPI.mcp, sdkFor(directory), protocol),
-    lsp: (directory: PathKey) => loadLspQuery(scope, directory, sdkFor(directory)),
+    lsp: (directory: PathKey) => loadLspQuery(scope, directory, sdkFor(directory), protocol),
     sessions: (directory: PathKey) => ({ queryKey: [scope, directory, "loadSessions"] as const }),
   }
 }
@@ -262,6 +270,14 @@ export function createServerSyncContextInner(serverSDK: ServerSDK) {
     loadActiveSessionsQuery(serverSDK.scope, {
       active: async () => {
         const startedAt = Date.now()
+        if ((await serverSDK.protocol) === "v2") {
+          const active = await serverSDK.api.session.active()
+          seedActiveSessionStatuses(session, active, true, { startedAt })
+          for (const sessionID of Object.keys(active)) {
+            void session.resolve(sessionID).catch(() => undefined)
+          }
+          return active
+        }
         const directories = new Set<string>()
         for (const sessionID of Object.keys(session.data.session_status)) {
           const directory = session.data.info[sessionID]?.directory

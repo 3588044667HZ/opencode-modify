@@ -12,8 +12,6 @@ import type { ServerScope } from "@/utils/server-scope"
 import { authTokenFromCredentials } from "@/utils/server"
 import { recentSessionDirectories } from "./global-sync/session-projects"
 
-const DIRECTORY_IMPORT_STORAGE = "opencode.project-directory-import.v1"
-
 export const { use: useGlobal, provider: GlobalProvider } = createSimpleContext({
   name: "Global",
   init: () => {
@@ -269,46 +267,8 @@ function createServerCtx(
     })
   })
 
-  // Import directories that exist only in the old local project cache into the
-  // server-owned project directory table. The local store remains a cache; the
-  // server is authoritative once the import succeeds.
-  let directoryImportRequested = false
-  createEffect(() => {
-    if (!sync.data.ready || directoryImportRequested) return
-    directoryImportRequested = true
-    const importKey = `${DIRECTORY_IMPORT_STORAGE}:${sdk.scope}`
-    if (readLocalFlag(importKey)) return
-    void (async () => {
-      if ((await sdk.protocol) !== "v2") return
-      const closed = new Set(projects.recentlyClosed().map((worktree) => pathKey(worktree)))
-      const known = new Set(
-        sync.data.project.flatMap((project) =>
-          [project.worktree, ...(project.sandboxes ?? [])].map((directory) => pathKey(directory)),
-        ),
-      )
-      let complete = true
-      for (const project of projects.list()) {
-        const key = pathKey(project.worktree)
-        if (closed.has(key) || known.has(key)) continue
-        try {
-          const current = await sdk.client.project.current({ directory: project.worktree })
-          if (!current.data?.id) {
-            complete = false
-            continue
-          }
-          await sdk.client.project.directory.register({
-            projectID: current.data.id,
-            query_directory: project.worktree,
-            body_directory: project.worktree,
-          })
-          known.add(key)
-        } catch {
-          complete = false
-        }
-      }
-      if (complete) writeLocalFlag(importKey)
-    })()
-  })
+  // V2 does not expose project directory registration yet. Keep the local
+  // project cache authoritative instead of calling the legacy V1 endpoints.
   const projectsList = createMemo(() => projects.list().map(enrich))
   const recentlyClosedList = createMemo(() => {
     const known = new Set(sync.data.project.map((project) => pathKey(project.worktree)))
@@ -332,19 +292,6 @@ function createServerCtx(
   }
 }
 
-function readLocalFlag(key: string) {
-  try {
-    return localStorage.getItem(key) === "1"
-  } catch {
-    return false
-  }
-}
-
-function writeLocalFlag(key: string) {
-  try {
-    localStorage.setItem(key, "1")
-  } catch {}
-}
 export type ServerCtx = ReturnType<typeof createServerCtx>
 
 function isLocalHost(url: string) {
