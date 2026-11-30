@@ -15,6 +15,9 @@ import { Integration } from "./integration"
 import { Location } from "./location"
 import { LocationMutation } from "./location-mutation"
 import { LocationServiceMap } from "./location-service-map"
+import { Mcp } from "./mcp"
+import { McpGuidance } from "./mcp/guidance"
+import { McpTools } from "./mcp/tool"
 import { PermissionV2 } from "./permission"
 import { PluginV2 } from "./plugin"
 import { PluginInternal } from "./plugin/internal"
@@ -66,6 +69,9 @@ export const locationServices = LayerNode.group([
   ToolOutputStore.node,
   ToolRegistry.node,
   ToolRegistry.toolsNode,
+  Mcp.node,
+  McpTools.node,
+  McpGuidance.node,
   Image.node,
   SkillGuidance.node,
   ReferenceGuidance.node,

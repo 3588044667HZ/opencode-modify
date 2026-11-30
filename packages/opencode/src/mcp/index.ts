@@ -34,6 +34,8 @@ import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
 import { McpCatalog } from "./catalog"
 import { McpEvent } from "@opencode-ai/schema/mcp-event"
 import { McpBrowser } from "./browser"
+import { Flag } from "@opencode-ai/core/flag/flag"
+import { McpOwnership } from "@opencode-ai/core/mcp/ownership"
 
 const DEFAULT_TIMEOUT = 30_000
 const CLIENT_OPTIONS = {
@@ -147,6 +149,8 @@ interface State {
   clients: Record<string, MCPClient>
   defs: Record<string, MCPToolDef[]>
   instructions: Record<string, string>
+  readonly owner: object
+  readonly claimed: Set<string>
 }
 
 export interface ServerInstructions {
@@ -498,12 +502,25 @@ const layer = Layer.effect(
         const cfg = yield* cfgSvc.get()
         const bridge = yield* EffectBridge.make()
         const config = cfg.mcp ?? {}
+        const owner = {}
         const s: State = {
           config: {},
           status: {},
           clients: {},
           defs: {},
           instructions: {},
+          owner,
+          claimed: new Set(),
+        }
+
+        // V2 MCP is the explicit owner in this process when enabled. Keeping
+        // V1 from starting servers prevents duplicate stdio children and OAuth
+        // callback ports.
+        if (Flag.OPENCODE_V2_MCP || cfg.experimental?.mcp?.enabled === true) {
+          for (const [key, mcp] of Object.entries(config)) {
+            if (isMcpConfigured(mcp)) s.status[key] = { status: "disabled" }
+          }
+          return s
         }
 
         yield* Effect.forEach(
@@ -520,6 +537,12 @@ const layer = Layer.effect(
                 return
               }
 
+              if (!McpOwnership.claim(owner, key)) {
+                s.status[key] = { status: "failed", error: "MCP server is owned by another runtime" }
+                return
+              }
+              s.claimed.add(key)
+
               const result = yield* create(key, mcp)
               s.status[key] = result.status
               if (result.mcpClient) {
@@ -534,6 +557,7 @@ const layer = Layer.effect(
 
         yield* Effect.addFinalizer(() =>
           Effect.gen(function* () {
+            McpOwnership.releaseAll(owner)
             const clients = Object.values(s.clients)
             s.clients = {}
             s.defs = {}
@@ -562,6 +586,16 @@ const layer = Layer.effect(
         return s
       }),
     )
+
+    function claimServer(s: State, name: string) {
+      if (s.claimed.has(name)) return true
+      if (!McpOwnership.claim(s.owner, name)) {
+        s.status[name] = { status: "failed", error: "MCP server is owned by another runtime" }
+        return false
+      }
+      s.claimed.add(name)
+      return true
+    }
 
     function closeClient(s: State, name: string) {
       const client = s.clients[name]
@@ -657,6 +691,7 @@ const layer = Layer.effect(
 
     const add = Effect.fn("MCP.add")(function* (name: string, mcp: ConfigMCPV1.Info) {
       const s = yield* InstanceState.get(state)
+      if (!claimServer(s, name)) return { status: s.status }
       s.config[name] = mcp
       yield* createAndStore(name, mcp)
       return { status: s.status }
@@ -664,6 +699,8 @@ const layer = Layer.effect(
 
     const connect = Effect.fn("MCP.connect")(function* (name: string) {
       const mcp = yield* requireMcpConfig(name)
+      const s = yield* InstanceState.get(state)
+      if (!claimServer(s, name)) return
       yield* createAndStore(name, { ...mcp, enabled: true })
     })
 
@@ -673,6 +710,8 @@ const layer = Layer.effect(
       yield* closeClient(s, name)
       delete s.clients[name]
       s.status[name] = { status: "disabled" }
+      McpOwnership.release(s.owner, name)
+      s.claimed.delete(name)
       yield* events.publish(StatusChanged, { server: name }).pipe(Effect.ignore)
     })
 

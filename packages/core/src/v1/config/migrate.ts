@@ -29,7 +29,18 @@ const keys = new Set([
 
 export function isV1(input: unknown) {
   if (typeof input !== "object" || input === null || Array.isArray(input)) return false
-  return Object.keys(input).some((key) => keys.has(key))
+  if (Object.keys(input).some((key) => keys.has(key))) return true
+  // A configuration containing only MCP servers is otherwise indistinguishable
+  // from a V2 document. V1 uses `enabled`; V2 uses `disabled`.
+  const mcp = (input as Record<string, unknown>).mcp
+  if (typeof mcp !== "object" || mcp === null || Array.isArray(mcp)) return false
+  return Object.values(mcp).some(
+    (server) =>
+      typeof server === "object" &&
+      server !== null &&
+      !Array.isArray(server) &&
+      Object.hasOwn(server, "enabled"),
+  )
 }
 
 export function migrate(info: typeof ConfigV1.Info.Type) {
@@ -67,7 +78,11 @@ export function migrate(info: typeof ConfigV1.Info.Type) {
     plugins: info.plugin?.map((plugin) =>
       typeof plugin === "string" ? plugin : { package: plugin[0], options: plugin[1] },
     ),
-    experimental: info.experimental?.policies && { policies: info.experimental.policies },
+    experimental:
+      (info.experimental?.policies || info.experimental?.mcp) && {
+        policies: info.experimental.policies,
+        mcp: info.experimental.mcp,
+      },
     providers: providers(info.provider),
   }
 }

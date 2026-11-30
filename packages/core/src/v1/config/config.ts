@@ -282,6 +282,13 @@ export const Info = Schema.Struct({
       policies: Schema.optional(Schema.mutable(Schema.Array(ConfigExperimental.Policy))).annotate({
         description: "Policy statements applied to supported resources, such as provider access",
       }),
+      mcp: Schema.optional(
+        Schema.Struct({
+          enabled: Schema.optional(Schema.Boolean).annotate({
+            description: "Enable the V2 MCP runtime and disable V1 MCP ownership for this process",
+          }),
+        }),
+      ),
     }),
   ),
 }).annotate({ identifier: "Config" })

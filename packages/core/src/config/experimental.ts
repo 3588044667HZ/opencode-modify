@@ -13,6 +13,13 @@ export class Policy extends Schema.Class<Policy>("ConfigV2.Experimental.Policy")
   action: PolicyAction,
 }) {}
 
+export class Mcp extends Schema.Class<Mcp>("ConfigV2.Experimental.MCP")({
+  enabled: Schema.Boolean.pipe(Schema.optional).annotate({
+    description: "Enable the V2 MCP runtime. V1 MCP must not own the same servers.",
+  }),
+}) {}
+
 export class Experimental extends Schema.Class<Experimental>("ConfigV2.Experimental")({
   policies: Policy.pipe(Schema.Array, Schema.optional),
+  mcp: Mcp.pipe(Schema.optional),
 }) {}

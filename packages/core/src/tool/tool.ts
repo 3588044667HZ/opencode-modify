@@ -46,6 +46,10 @@ type Config<
   readonly input: Input
   readonly output: Output
   readonly structured?: Structured
+  /** Raw JSON Schema supplied by an external system, used instead of deriving from `input`. */
+  readonly inputSchema?: JsonSchema.JsonSchema
+  /** Raw JSON Schema supplied by an external system, used instead of deriving from `structured`/`output`. */
+  readonly outputSchema?: JsonSchema.JsonSchema
   readonly toStructuredOutput?: (input: {
     readonly input: Schema.Schema.Type<Input>
     readonly output: Output["Encoded"]
@@ -82,8 +86,8 @@ export function make<
       const definition = new ToolDefinition({
         name,
         description: config.description,
-        inputSchema: toJsonSchema(config.input),
-        outputSchema: toJsonSchema(config.structured ?? config.output),
+        inputSchema: config.inputSchema ?? toJsonSchema(config.input),
+        outputSchema: config.outputSchema ?? toJsonSchema(config.structured ?? config.output),
       })
       definitions.set(name, definition)
       return definition
@@ -129,6 +133,34 @@ export function make<
       ),
   })
   return tool
+}
+
+const Unknown = Schema.Unknown as SchemaType<unknown>
+
+/**
+ * Creates a tool whose input is described by an external JSON Schema. Inputs
+ * are not decoded by Effect Schema; the provider and the external tool are
+ * responsible for validating them.
+ */
+export function fromJsonSchema(config: {
+  readonly description: string
+  readonly inputSchema: JsonSchema.JsonSchema
+  readonly outputSchema?: JsonSchema.JsonSchema
+  readonly execute: (input: unknown, context: Context) => Effect.Effect<unknown, ToolFailure>
+  readonly toModelOutput?: (input: {
+    readonly input: unknown
+    readonly output: unknown
+  }) => ReadonlyArray<Content>
+}): Definition<SchemaType<unknown>, SchemaType<unknown>> {
+  return make({
+    description: config.description,
+    input: Unknown,
+    output: Unknown,
+    inputSchema: config.inputSchema,
+    outputSchema: config.outputSchema,
+    execute: config.execute,
+    toModelOutput: config.toModelOutput,
+  })
 }
 
 export const validateName = (name: string) =>
