@@ -214,6 +214,7 @@ export function createMainWindow(
   })
 
   const mode = tone()
+  const appName = app.getName()
   const win = new BrowserWindow({
     x: state.x,
     y: state.y,
@@ -221,7 +222,7 @@ export function createMainWindow(
     height: state.height,
     show: false,
     autoHideMenuBar: true,
-    title: "OpenCode",
+    title: appName,
     icon: iconPath(),
     backgroundColor: backgroundColor ?? defaultBackgroundColor(),
     ...(process.platform === "darwin"
@@ -243,6 +244,15 @@ export function createMainWindow(
       nodeIntegration: false,
       sandbox: true,
     },
+  })
+
+  // The renderer's base document title is still "OpenCode". Keep the product
+  // name from the desktop build (for example "OpenCode V2") while allowing
+  // session and agent-team windows to set their own titles.
+  win.on("page-title-updated", (event, title) => {
+    if (title !== "OpenCode") return
+    event.preventDefault()
+    win.setTitle(appName)
   })
 
   allowRendererPermissions(win)

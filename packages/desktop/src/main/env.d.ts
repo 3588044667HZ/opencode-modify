@@ -1,6 +1,8 @@
 interface ImportMetaEnv {
   readonly OPENCODE_CHANNEL: string
   readonly OPENCODE_BUILD_ID: string
+  readonly OPENCODE_DESKTOP_SIDECAR: "v1" | "v2"
+  readonly OPENCODE_DESKTOP_APP_KEY: string | undefined
 }
 
 interface ImportMeta {

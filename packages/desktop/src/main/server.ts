@@ -52,7 +52,10 @@ export function preferAppEnv(userDataPath: string) {
     // 等工具只在开启时注册）。用户仍可通过显式设置该变量覆盖。
     OPENCODE_EXPERIMENTAL_AGENT_TEAMS: process.env.OPENCODE_EXPERIMENTAL_AGENT_TEAMS ?? "true",
     OPENCODE_CLIENT: "desktop",
-    XDG_STATE_HOME: process.env.XDG_STATE_HOME ?? userDataPath,
+    XDG_STATE_HOME:
+      import.meta.env.OPENCODE_DESKTOP_SIDECAR === "v2" || import.meta.env.OPENCODE_DESKTOP_APP_KEY === "v2"
+        ? userDataPath
+        : (process.env.XDG_STATE_HOME ?? userDataPath),
   })
   return shellEnv
 }

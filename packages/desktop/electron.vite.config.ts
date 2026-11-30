@@ -15,6 +15,8 @@ const channel = (() => {
 const nodePtyPkg = `@lydell/node-pty-${process.platform}-${process.arch}`
 
 const buildId = process.env.OPENCODE_BUILD_ID ?? "local"
+const sidecar = process.env.OPENCODE_DESKTOP_SIDECAR === "v2" ? "v2" : "v1"
+const appKey = process.env.OPENCODE_DESKTOP_APP_KEY
 
 const sentry =
   process.env.SENTRY_AUTH_TOKEN && process.env.SENTRY_ORG && process.env.SENTRY_PROJECT
@@ -38,6 +40,8 @@ export default defineConfig({
     define: {
       "import.meta.env.OPENCODE_CHANNEL": JSON.stringify(channel),
       "import.meta.env.OPENCODE_BUILD_ID": JSON.stringify(buildId),
+      "import.meta.env.OPENCODE_DESKTOP_SIDECAR": JSON.stringify(sidecar),
+      "import.meta.env.OPENCODE_DESKTOP_APP_KEY": JSON.stringify(appKey),
     },
     build: {
       rollupOptions: {

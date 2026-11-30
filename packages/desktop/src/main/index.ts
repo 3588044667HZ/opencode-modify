@@ -51,18 +51,29 @@ import { startBackgroundCli } from "./background-cli"
 import { setNativeTranslations } from "./native-translations"
 import { createLanAccess, type LanAccessController } from "./lan"
 
-const APP_NAMES: Record<string, string> = {
+const APP_NAMES = {
   dev: "OpenCode Dev",
   beta: "OpenCode Beta",
   prod: "OpenCode",
-}
-const APP_IDS: Record<string, string> = {
+  v2: "OpenCode V2",
+} as const
+const APP_IDS = {
   dev: "ai.opencode.desktop.dev",
   beta: "ai.opencode.desktop.beta",
   prod: "ai.opencode.desktop",
-}
+  v2: "ai.opencode.desktop.v2",
+} as const
 const TEST_ONBOARDING = process.env.OPENCODE_TEST_ONBOARDING === "1"
-const SIDECAR_VERSION = process.env.OPENCODE_SIDECAR_V2 === "1" ? "v2" : "v1"
+const SIDECAR_VERSION =
+  process.env.OPENCODE_SIDECAR_V2 === "1"
+    ? "v2"
+    : process.env.OPENCODE_SIDECAR_V2 === "0"
+      ? "v1"
+      : import.meta.env.OPENCODE_DESKTOP_SIDECAR === "v2"
+        ? "v2"
+        : "v1"
+const APP_KEY: keyof typeof APP_IDS =
+  import.meta.env.OPENCODE_DESKTOP_APP_KEY === "v2" || SIDECAR_VERSION === "v2" ? "v2" : CHANNEL
 const jsCallStackFeature = "DocumentPolicyIncludeJSCallStacksInCrashReports"
 
 let logger: ReturnType<typeof initLogging>
@@ -125,7 +136,7 @@ const main = Effect.gen(function* () {
 
   process.env.OPENCODE_DISABLE_EMBEDDED_WEB_UI = "true"
 
-  const appId = app.isPackaged ? APP_IDS[CHANNEL] : "ai.opencode.desktop.dev"
+  const appId = app.isPackaged ? APP_IDS[APP_KEY] : "ai.opencode.desktop.dev"
   const onboardingTestRoot = ((): string | undefined => {
     if (!TEST_ONBOARDING) return
 
@@ -141,7 +152,7 @@ const main = Effect.gen(function* () {
     process.env.XDG_STATE_HOME = join(root, "state")
     return root
   })()
-  app.setName(app.isPackaged ? APP_NAMES[CHANNEL] : "OpenCode Dev")
+  app.setName(app.isPackaged ? APP_NAMES[APP_KEY] : "OpenCode Dev")
   app.setAppUserModelId(appId)
   app.setPath(
     "userData",
