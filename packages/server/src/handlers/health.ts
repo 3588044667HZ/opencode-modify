@@ -8,6 +8,7 @@ export const HealthHandler = HttpApiBuilder.group(Api, "server.health", (handler
   handlers.handle("health.get", () =>
     Effect.succeed({
       healthy: true as const,
+      pid: process.pid,
       version: InstallationVersion,
       build: InstallationBuild,
       ...(InstallationBuildTime === "local" ? {} : { buildTime: InstallationBuildTime }),

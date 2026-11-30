@@ -11,6 +11,7 @@ export const HealthGroup = HttpApiGroup.make("server.health").add(
   HttpApiEndpoint.get("health.get", "/api/health", {
     success: Schema.Struct({
       healthy: Schema.Literal(true),
+      pid: Schema.Int,
       version: Schema.optional(Schema.String),
       build: Schema.optional(Schema.String),
       buildTime: Schema.optional(Schema.String),

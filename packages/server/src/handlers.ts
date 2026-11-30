@@ -16,12 +16,16 @@ import { ReferenceHandler } from "./handlers/reference"
 import { LocationHandler } from "./handlers/location"
 import { IntegrationHandler } from "./handlers/integration"
 import { CredentialHandler } from "./handlers/credential"
+import { ProjectHandler } from "./handlers/project"
+import { McpHandler } from "./handlers/mcp"
 import { ProjectCopyHandler } from "./handlers/project-copy"
 import { BackupHandler } from "./handlers/backup"
 
 export const handlers = Layer.mergeAll(
   HealthHandler,
   LocationHandler,
+  ProjectHandler,
+  McpHandler,
   AgentHandler,
   SessionHandler,
   MessageHandler,

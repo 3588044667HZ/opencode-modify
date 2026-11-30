@@ -247,7 +247,12 @@ type Endpoint5_0Input = { readonly location?: Endpoint5_0Request["query"]["locat
 const Endpoint5_0 = (raw: RawClient["server.model"]) => (input?: Endpoint5_0Input) =>
   raw["model.list"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError))
 
-const adaptGroup5 = (raw: RawClient["server.model"]) => ({ list: Endpoint5_0(raw) })
+type Endpoint5_1Request = Parameters<RawClient["server.model"]["model.default"]>[0]
+type Endpoint5_1Input = { readonly location?: Endpoint5_1Request["query"]["location"] }
+const Endpoint5_1 = (raw: RawClient["server.model"]) => (input?: Endpoint5_1Input) =>
+  raw["model.default"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError))
+
+const adaptGroup5 = (raw: RawClient["server.model"]) => ({ list: Endpoint5_0(raw), default: Endpoint5_1(raw) })
 
 type Endpoint6_0Request = Parameters<RawClient["server.provider"]["provider.list"]>[0]
 type Endpoint6_0Input = { readonly location?: Endpoint6_0Request["query"]["location"] }
@@ -635,73 +640,135 @@ const Endpoint16_0 = (raw: RawClient["server.reference"]) => (input?: Endpoint16
 
 const adaptGroup16 = (raw: RawClient["server.reference"]) => ({ list: Endpoint16_0(raw) })
 
-type Endpoint17_0Request = Parameters<RawClient["server.projectCopy"]["projectCopy.create"]>[0]
-type Endpoint17_0Input = {
-  readonly projectID: Endpoint17_0Request["params"]["projectID"]
-  readonly location?: Endpoint17_0Request["query"]["location"]
-  readonly strategy: Endpoint17_0Request["payload"]["strategy"]
-  readonly directory: Endpoint17_0Request["payload"]["directory"]
-  readonly name?: Endpoint17_0Request["payload"]["name"]
+const Endpoint17_0 = (raw: RawClient["server.project"]) => () =>
+  raw["project.list"]({}).pipe(Effect.mapError(mapClientError))
+
+type Endpoint17_1Request = Parameters<RawClient["server.project"]["project.current"]>[0]
+type Endpoint17_1Input = { readonly location?: Endpoint17_1Request["query"]["location"] }
+const Endpoint17_1 = (raw: RawClient["server.project"]) => (input?: Endpoint17_1Input) =>
+  raw["project.current"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError))
+
+type Endpoint17_2Request = Parameters<RawClient["server.project"]["project.directories"]>[0]
+type Endpoint17_2Input = {
+  readonly projectID: Endpoint17_2Request["params"]["projectID"]
+  readonly location?: Endpoint17_2Request["query"]["location"]
 }
-const Endpoint17_0 = (raw: RawClient["server.projectCopy"]) => (input: Endpoint17_0Input) =>
+const Endpoint17_2 = (raw: RawClient["server.project"]) => (input: Endpoint17_2Input) =>
+  raw["project.directories"]({
+    params: { projectID: input["projectID"] },
+    query: { location: input["location"] },
+  }).pipe(Effect.mapError(mapClientError))
+
+const adaptGroup17 = (raw: RawClient["server.project"]) => ({
+  list: Endpoint17_0(raw),
+  current: Endpoint17_1(raw),
+  directories: Endpoint17_2(raw),
+})
+
+type Endpoint18_0Request = Parameters<RawClient["server.mcp"]["mcp.list"]>[0]
+type Endpoint18_0Input = { readonly location?: Endpoint18_0Request["query"]["location"] }
+const Endpoint18_0 = (raw: RawClient["server.mcp"]) => (input?: Endpoint18_0Input) =>
+  raw["mcp.list"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError))
+
+type Endpoint18_1Request = Parameters<RawClient["server.mcp"]["mcp.connect"]>[0]
+type Endpoint18_1Input = {
+  readonly server: Endpoint18_1Request["params"]["server"]
+  readonly location?: Endpoint18_1Request["query"]["location"]
+}
+const Endpoint18_1 = (raw: RawClient["server.mcp"]) => (input: Endpoint18_1Input) =>
+  raw["mcp.connect"]({ params: { server: input["server"] }, query: { location: input["location"] } }).pipe(
+    Effect.mapError(mapClientError),
+  )
+
+type Endpoint18_2Request = Parameters<RawClient["server.mcp"]["mcp.disconnect"]>[0]
+type Endpoint18_2Input = {
+  readonly server: Endpoint18_2Request["params"]["server"]
+  readonly location?: Endpoint18_2Request["query"]["location"]
+}
+const Endpoint18_2 = (raw: RawClient["server.mcp"]) => (input: Endpoint18_2Input) =>
+  raw["mcp.disconnect"]({ params: { server: input["server"] }, query: { location: input["location"] } }).pipe(
+    Effect.mapError(mapClientError),
+  )
+
+type Endpoint18_3Request = Parameters<RawClient["server.mcp"]["mcp.resource.catalog"]>[0]
+type Endpoint18_3Input = { readonly location?: Endpoint18_3Request["query"]["location"] }
+const Endpoint18_3 = (raw: RawClient["server.mcp"]) => (input?: Endpoint18_3Input) =>
+  raw["mcp.resource.catalog"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError))
+
+const adaptGroup18 = (raw: RawClient["server.mcp"]) => ({
+  list: Endpoint18_0(raw),
+  connect: Endpoint18_1(raw),
+  disconnect: Endpoint18_2(raw),
+  catalog: Endpoint18_3(raw),
+})
+
+type Endpoint19_0Request = Parameters<RawClient["server.projectCopy"]["projectCopy.create"]>[0]
+type Endpoint19_0Input = {
+  readonly projectID: Endpoint19_0Request["params"]["projectID"]
+  readonly location?: Endpoint19_0Request["query"]["location"]
+  readonly strategy: Endpoint19_0Request["payload"]["strategy"]
+  readonly directory: Endpoint19_0Request["payload"]["directory"]
+  readonly name?: Endpoint19_0Request["payload"]["name"]
+}
+const Endpoint19_0 = (raw: RawClient["server.projectCopy"]) => (input: Endpoint19_0Input) =>
   raw["projectCopy.create"]({
     params: { projectID: input["projectID"] },
     query: { location: input["location"] },
     payload: { strategy: input["strategy"], directory: input["directory"], name: input["name"] },
   }).pipe(Effect.mapError(mapClientError))
 
-type Endpoint17_1Request = Parameters<RawClient["server.projectCopy"]["projectCopy.remove"]>[0]
-type Endpoint17_1Input = {
-  readonly projectID: Endpoint17_1Request["params"]["projectID"]
-  readonly location?: Endpoint17_1Request["query"]["location"]
-  readonly directory: Endpoint17_1Request["payload"]["directory"]
-  readonly force: Endpoint17_1Request["payload"]["force"]
+type Endpoint19_1Request = Parameters<RawClient["server.projectCopy"]["projectCopy.remove"]>[0]
+type Endpoint19_1Input = {
+  readonly projectID: Endpoint19_1Request["params"]["projectID"]
+  readonly location?: Endpoint19_1Request["query"]["location"]
+  readonly directory: Endpoint19_1Request["payload"]["directory"]
+  readonly force: Endpoint19_1Request["payload"]["force"]
 }
-const Endpoint17_1 = (raw: RawClient["server.projectCopy"]) => (input: Endpoint17_1Input) =>
+const Endpoint19_1 = (raw: RawClient["server.projectCopy"]) => (input: Endpoint19_1Input) =>
   raw["projectCopy.remove"]({
     params: { projectID: input["projectID"] },
     query: { location: input["location"] },
     payload: { directory: input["directory"], force: input["force"] },
   }).pipe(Effect.mapError(mapClientError))
 
-type Endpoint17_2Request = Parameters<RawClient["server.projectCopy"]["projectCopy.refresh"]>[0]
-type Endpoint17_2Input = {
-  readonly projectID: Endpoint17_2Request["params"]["projectID"]
-  readonly location?: Endpoint17_2Request["query"]["location"]
+type Endpoint19_2Request = Parameters<RawClient["server.projectCopy"]["projectCopy.refresh"]>[0]
+type Endpoint19_2Input = {
+  readonly projectID: Endpoint19_2Request["params"]["projectID"]
+  readonly location?: Endpoint19_2Request["query"]["location"]
 }
-const Endpoint17_2 = (raw: RawClient["server.projectCopy"]) => (input: Endpoint17_2Input) =>
+const Endpoint19_2 = (raw: RawClient["server.projectCopy"]) => (input: Endpoint19_2Input) =>
   raw["projectCopy.refresh"]({
     params: { projectID: input["projectID"] },
     query: { location: input["location"] },
   }).pipe(Effect.mapError(mapClientError))
 
-const adaptGroup17 = (raw: RawClient["server.projectCopy"]) => ({
-  create: Endpoint17_0(raw),
-  remove: Endpoint17_1(raw),
-  refresh: Endpoint17_2(raw),
+const adaptGroup19 = (raw: RawClient["server.projectCopy"]) => ({
+  create: Endpoint19_0(raw),
+  remove: Endpoint19_1(raw),
+  refresh: Endpoint19_2(raw),
 })
 
-const Endpoint18_0 = (raw: RawClient["server.backup"]) => () =>
+const Endpoint20_0 = (raw: RawClient["server.backup"]) => () =>
   raw["backup.status"]({}).pipe(Effect.mapError(mapClientError))
 
-const Endpoint18_1 = (raw: RawClient["server.backup"]) => () =>
+const Endpoint20_1 = (raw: RawClient["server.backup"]) => () =>
   raw["backup.run"]({}).pipe(Effect.mapError(mapClientError))
 
-type Endpoint18_2Request = Parameters<RawClient["server.backup"]["backup.snapshots"]>[0]
-type Endpoint18_2Input = { readonly limit?: Endpoint18_2Request["query"]["limit"] }
-const Endpoint18_2 = (raw: RawClient["server.backup"]) => (input?: Endpoint18_2Input) =>
+type Endpoint20_2Request = Parameters<RawClient["server.backup"]["backup.snapshots"]>[0]
+type Endpoint20_2Input = { readonly limit?: Endpoint20_2Request["query"]["limit"] }
+const Endpoint20_2 = (raw: RawClient["server.backup"]) => (input?: Endpoint20_2Input) =>
   raw["backup.snapshots"]({ query: { limit: input?.["limit"] } }).pipe(Effect.mapError(mapClientError))
 
-type Endpoint18_3Request = Parameters<RawClient["server.backup"]["backup.configure"]>[0]
-type Endpoint18_3Input = {
-  readonly enabled?: Endpoint18_3Request["payload"]["enabled"]
-  readonly server?: Endpoint18_3Request["payload"]["server"]
-  readonly username?: Endpoint18_3Request["payload"]["username"]
-  readonly token?: Endpoint18_3Request["payload"]["token"]
-  readonly password?: Endpoint18_3Request["payload"]["password"]
-  readonly schedule?: Endpoint18_3Request["payload"]["schedule"]
+type Endpoint20_3Request = Parameters<RawClient["server.backup"]["backup.configure"]>[0]
+type Endpoint20_3Input = {
+  readonly enabled?: Endpoint20_3Request["payload"]["enabled"]
+  readonly server?: Endpoint20_3Request["payload"]["server"]
+  readonly username?: Endpoint20_3Request["payload"]["username"]
+  readonly token?: Endpoint20_3Request["payload"]["token"]
+  readonly password?: Endpoint20_3Request["payload"]["password"]
+  readonly schedule?: Endpoint20_3Request["payload"]["schedule"]
 }
-const Endpoint18_3 = (raw: RawClient["server.backup"]) => (input?: Endpoint18_3Input) =>
+const Endpoint20_3 = (raw: RawClient["server.backup"]) => (input?: Endpoint20_3Input) =>
   raw["backup.configure"]({
     payload: {
       enabled: input?.["enabled"],
@@ -713,11 +780,11 @@ const Endpoint18_3 = (raw: RawClient["server.backup"]) => (input?: Endpoint18_3I
     },
   }).pipe(Effect.mapError(mapClientError))
 
-const adaptGroup18 = (raw: RawClient["server.backup"]) => ({
-  status: Endpoint18_0(raw),
-  run: Endpoint18_1(raw),
-  snapshots: Endpoint18_2(raw),
-  configure: Endpoint18_3(raw),
+const adaptGroup20 = (raw: RawClient["server.backup"]) => ({
+  status: Endpoint20_0(raw),
+  run: Endpoint20_1(raw),
+  snapshots: Endpoint20_2(raw),
+  configure: Endpoint20_3(raw),
 })
 
 const adaptClient = (raw: RawClient) => ({
@@ -738,8 +805,10 @@ const adaptClient = (raw: RawClient) => ({
   ptys: adaptGroup14(raw["server.pty"]),
   questions: adaptGroup15(raw["server.question"]),
   references: adaptGroup16(raw["server.reference"]),
-  projectCopies: adaptGroup17(raw["server.projectCopy"]),
-  backup: adaptGroup18(raw["server.backup"]),
+  "server.project": adaptGroup17(raw["server.project"]),
+  "server.mcp": adaptGroup18(raw["server.mcp"]),
+  projectCopies: adaptGroup19(raw["server.projectCopy"]),
+  backup: adaptGroup20(raw["server.backup"]),
 })
 
 export const make = (options?: { readonly baseUrl?: URL | string }) =>

@@ -41,6 +41,8 @@ import type {
   MessagesListOutput,
   ModelsListInput,
   ModelsListOutput,
+  ModelsDefaultInput,
+  ModelsDefaultOutput,
   ProvidersListInput,
   ProvidersListOutput,
   ProvidersGetInput,
@@ -106,6 +108,19 @@ import type {
   QuestionsRejectOutput,
   ReferencesListInput,
   ReferencesListOutput,
+  ServerProjectListOutput,
+  ServerProjectCurrentInput,
+  ServerProjectCurrentOutput,
+  ServerProjectDirectoriesInput,
+  ServerProjectDirectoriesOutput,
+  ServerMcpListInput,
+  ServerMcpListOutput,
+  ServerMcpConnectInput,
+  ServerMcpConnectOutput,
+  ServerMcpDisconnectInput,
+  ServerMcpDisconnectOutput,
+  ServerMcpCatalogInput,
+  ServerMcpCatalogOutput,
   ProjectCopiesCreateInput,
   ProjectCopiesCreateOutput,
   ProjectCopiesRemoveInput,
@@ -519,6 +534,18 @@ export function make(options: ClientOptions) {
           {
             method: "GET",
             path: `/api/model`,
+            query: { location: input?.["location"] },
+            successStatus: 200,
+            declaredStatuses: [503, 401, 400],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      default: (input?: ModelsDefaultInput, requestOptions?: RequestOptions) =>
+        request<ModelsDefaultOutput>(
+          {
+            method: "GET",
+            path: `/api/model/default`,
             query: { location: input?.["location"] },
             successStatus: 200,
             declaredStatuses: [503, 401, 400],
@@ -945,6 +972,87 @@ export function make(options: ClientOptions) {
           {
             method: "GET",
             path: `/api/reference`,
+            query: { location: input?.["location"] },
+            successStatus: 200,
+            declaredStatuses: [401, 400],
+            empty: false,
+          },
+          requestOptions,
+        ),
+    },
+    "server.project": {
+      list: (requestOptions?: RequestOptions) =>
+        request<ServerProjectListOutput>(
+          { method: "GET", path: `/api/project`, successStatus: 200, declaredStatuses: [401, 400], empty: false },
+          requestOptions,
+        ),
+      current: (input?: ServerProjectCurrentInput, requestOptions?: RequestOptions) =>
+        request<ServerProjectCurrentOutput>(
+          {
+            method: "GET",
+            path: `/api/project/current`,
+            query: { location: input?.["location"] },
+            successStatus: 200,
+            declaredStatuses: [401, 400],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      directories: (input: ServerProjectDirectoriesInput, requestOptions?: RequestOptions) =>
+        request<ServerProjectDirectoriesOutput>(
+          {
+            method: "GET",
+            path: `/api/project/${encodeURIComponent(input.projectID)}/directories`,
+            query: { location: input["location"] },
+            successStatus: 200,
+            declaredStatuses: [401, 400],
+            empty: false,
+          },
+          requestOptions,
+        ),
+    },
+    "server.mcp": {
+      list: (input?: ServerMcpListInput, requestOptions?: RequestOptions) =>
+        request<ServerMcpListOutput>(
+          {
+            method: "GET",
+            path: `/api/mcp`,
+            query: { location: input?.["location"] },
+            successStatus: 200,
+            declaredStatuses: [401, 400],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      connect: (input: ServerMcpConnectInput, requestOptions?: RequestOptions) =>
+        request<ServerMcpConnectOutput>(
+          {
+            method: "POST",
+            path: `/api/mcp/${encodeURIComponent(input.server)}/connect`,
+            query: { location: input["location"] },
+            successStatus: 204,
+            declaredStatuses: [404, 401, 400],
+            empty: true,
+          },
+          requestOptions,
+        ),
+      disconnect: (input: ServerMcpDisconnectInput, requestOptions?: RequestOptions) =>
+        request<ServerMcpDisconnectOutput>(
+          {
+            method: "POST",
+            path: `/api/mcp/${encodeURIComponent(input.server)}/disconnect`,
+            query: { location: input["location"] },
+            successStatus: 204,
+            declaredStatuses: [404, 401, 400],
+            empty: true,
+          },
+          requestOptions,
+        ),
+      catalog: (input?: ServerMcpCatalogInput, requestOptions?: RequestOptions) =>
+        request<ServerMcpCatalogOutput>(
+          {
+            method: "GET",
+            path: `/api/mcp/resource`,
             query: { location: input?.["location"] },
             successStatus: 200,
             declaredStatuses: [401, 400],
