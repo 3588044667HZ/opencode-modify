@@ -74,6 +74,9 @@ const SIDECAR_VERSION =
         : "v1"
 const APP_KEY: keyof typeof APP_IDS =
   import.meta.env.OPENCODE_DESKTOP_APP_KEY === "v2" || SIDECAR_VERSION === "v2" ? "v2" : CHANNEL
+// The V2 desktop is the only MCP runtime in this process tree. Enable the V2
+// MCP owner by default so configured servers can be toggled from the UI.
+if (SIDECAR_VERSION === "v2") process.env.OPENCODE_V2_MCP ??= "1"
 const jsCallStackFeature = "DocumentPolicyIncludeJSCallStacksInCrashReports"
 
 let logger: ReturnType<typeof initLogging>

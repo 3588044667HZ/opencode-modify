@@ -527,8 +527,9 @@ export const SettingsGeneralV2: Component<{
 
   const [serverHealth] = createResource(async () => {
     try {
-      const result = await serverSDK().client.global.health()
-      const data: unknown = result.data
+      const sdk = serverSDK()
+      const data: unknown =
+        (await sdk.protocol) === "v1" ? (await sdk.client.global.health()).data : await sdk.api.health.get()
       if (typeof data !== "object" || data === null) return
       const record = data as Record<string, unknown>
       return {

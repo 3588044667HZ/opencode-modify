@@ -89,16 +89,18 @@ function AgentTeamsView(props: { sessionID: string; title: () => string | undefi
   // 每次挂载只取一次服务端 Build ID：优先走类型化客户端，生成类型可能剥掉
   // build 字段，失败时回退到带 Basic Auth 的原始请求。
   const [serverBuild] = createResource(async (): Promise<string | undefined> => {
+    const sdk = serverSDK()
+    const protocol = await sdk.protocol
     try {
-      const result = await serverSDK().client.global.health()
-      const data: unknown = result.data
+      const data: unknown = protocol === "v1" ? (await sdk.client.global.health()).data : await sdk.api.health.get()
       if (typeof data === "object" && data !== null && "build" in data && typeof data.build === "string")
         return data.build
     } catch {}
     const http = server.current?.http
     if (!http) return undefined
     try {
-      const response = await (platform.fetch ?? globalThis.fetch)(`${http.url}/global/health`, {
+      const path = protocol === "v1" ? "/global/health" : "/api/health"
+      const response = await (platform.fetch ?? globalThis.fetch)(`${http.url}${path}`, {
         headers: http.password
           ? { Authorization: `Basic ${authTokenFromCredentials({ username: http.username, password: http.password })}` }
           : undefined,
