@@ -1,6 +1,6 @@
 # V2 MCP P0 实现计划
 
-> 状态：计划，未开始实现
+> 状态：已实现 P0（2026-11-29）
 > 目标分支：`context-reconciliation`
 > 参考代码：本地 V1 `packages/opencode/src/mcp/*`；上游仅作为只读参考，不建立跟随关系。
 > P0 目标：V2 会话能够使用 MCP tools、resources 和 instructions，并保持现有权限、命名和生命周期约束。
@@ -556,3 +556,12 @@ Lead: connection/index + location/session integration
 ```
 
 这个方案比 3+2 慢，但冲突面最小，适合 P0 首次落地。
+
+## 11. 实现记录
+
+- V2 MCP connection, catalog, tool adapter, resources, guidance, and auth/OAuth logic live in `packages/core/src/mcp/`.
+- `McpTools` registers MCP tools and resources through `Tools.Service.register`; `SessionRunnerLLM` waits for registration before materializing tools.
+- `McpGuidance` feeds SystemContext with agent permission filtering and a 32 KiB cap.
+- Enable with `OPENCODE_V2_MCP=1` or `experimental.mcp.enabled=true`. V1 skips MCP when the flag/config is set, and a process-wide ownership guard prevents duplicate connections.
+- Added `packages/core/test/mcp/{catalog,lifecycle,service,registry,tool,guidance}.test.ts` using a real stdio fixture server.
+- Verified: MCP tests pass, core/opencode typecheck pass, 63 V1 MCP regression tests pass. Full core suite has only the pre-existing Windows cross-spawn echo quoting difference.
