@@ -109,3 +109,4 @@
 | 2026-11-30 07:26 | 261129-1956-008aca1-dirty | 008aca1 | feat(desktop): OpenCode V2 app id with isolated state and embedded-server fallback; feat(server): add CORS and v2 health pid | 261129-1956-008aca1-dirty | - |
 | 2026-11-30 09:03 | 261130-0903-008aca1-dirty | 008aca1 | feat(server): add V2 project, MCP lifecycle/resources, and default model APIs; feat(desktop): title the V2 window from the product name | 261130-0903-008aca1-dirty | - |
 | 2026-11-30 10:07 | 261130-1007-69b101b-dirty | 69b101b | fix(server): accept the app flat prompt payload, normalize location keys, and enable V2 MCP in the desktop; fix(app): read V2 health; test: add prompt, location, and MCP flag regressions | 261130-1007-69b101b-dirty | - |
+| 2026-11-30 10:30 | 261130-1030-ee412f8-dirty | ee412f8 | fix(mcp): scope ownership claims by project location so the same server name can connect independently across projects; test: cover scoped claims | 261130-1030-ee412f8-dirty | - |

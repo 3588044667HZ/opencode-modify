@@ -11,15 +11,17 @@ const directory = path.dirname(fileURLToPath(import.meta.url))
 const fixture = path.join(directory, "fixture-server.ts")
 
 describe("MCP connection", () => {
-  it("claims a server for exactly one runtime", () => {
+  it("claims one server per location while allowing the same name elsewhere", () => {
     const first = {}
     const second = {}
-    expect(McpOwnership.claim(first, "ownership-test")).toBe(true)
-    expect(McpOwnership.claim(first, "ownership-test")).toBe(true)
-    expect(McpOwnership.claim(second, "ownership-test")).toBe(false)
-    McpOwnership.release(first, "ownership-test")
-    expect(McpOwnership.claim(second, "ownership-test")).toBe(true)
-    McpOwnership.release(second, "ownership-test")
+    expect(McpOwnership.claim(first, "ownership-test", "/repo/a")).toBe(true)
+    expect(McpOwnership.claim(first, "ownership-test", "/repo/a")).toBe(true)
+    expect(McpOwnership.claim(second, "ownership-test", "/repo/a")).toBe(false)
+    expect(McpOwnership.claim(second, "ownership-test", "/repo/b")).toBe(true)
+    McpOwnership.release(first, "ownership-test", "/repo/a")
+    expect(McpOwnership.claim(second, "ownership-test", "/repo/a")).toBe(true)
+    McpOwnership.release(second, "ownership-test", "/repo/a")
+    McpOwnership.release(second, "ownership-test", "/repo/b")
   })
 
   it(

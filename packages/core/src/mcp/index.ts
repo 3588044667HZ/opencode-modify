@@ -101,6 +101,7 @@ const layer = Layer.effect(
       timeouts: {},
     })
     const owner = {}
+    const scope = location.directory
     const context = yield* Effect.context()
     const runFork = Effect.runForkWith(context)
 
@@ -136,7 +137,7 @@ const layer = Layer.effect(
                 status: { ...value.status, [name]: { status: "failed", error: "Connection closed" } as Status },
               }
             })
-            McpOwnership.release(owner, name)
+            McpOwnership.release(owner, name, scope)
             yield* Effect.logWarning("MCP connection closed", { server: name })
             yield* events.publish(McpEvent.ToolsChanged, { server: name }).pipe(Effect.ignore)
             yield* events.publish(McpEvent.StatusChanged, { server: name }).pipe(Effect.ignore)
@@ -183,7 +184,7 @@ const layer = Layer.effect(
         yield* setStatus(entry.name, { status: "disabled" })
         return
       }
-      if (!McpOwnership.claim(owner, entry.name)) {
+      if (!McpOwnership.claim(owner, entry.name, scope)) {
         yield* Effect.logWarning("MCP server is already owned by another runtime", { server: entry.name })
         yield* setStatus(entry.name, { status: "failed", error: "MCP server is already owned by another runtime" })
         yield* statusChanged(entry.name)
@@ -227,7 +228,7 @@ const layer = Layer.effect(
               Effect.gen(function* () {
                 yield* setStatus(entry.name, { status: "failed", error: error.message })
                 yield* statusChanged(entry.name)
-                McpOwnership.release(owner, entry.name)
+                McpOwnership.release(owner, entry.name, scope)
               }),
             ),
             Effect.as(undefined),
@@ -283,7 +284,7 @@ const layer = Layer.effect(
           }
         })
       }
-      McpOwnership.release(owner, name)
+      McpOwnership.release(owner, name, scope)
       yield* connectOne(entry)
     })
 
@@ -305,7 +306,7 @@ const layer = Layer.effect(
           status: { ...value.status, [name]: { status: "disabled" } },
         }
       })
-      McpOwnership.release(owner, name)
+      McpOwnership.release(owner, name, scope)
       yield* close(client)
       yield* statusChanged(name)
       yield* toolsChanged(name)

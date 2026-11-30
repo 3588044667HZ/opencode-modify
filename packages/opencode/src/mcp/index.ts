@@ -151,6 +151,7 @@ interface State {
   instructions: Record<string, string>
   readonly owner: object
   readonly claimed: Set<string>
+  readonly scope: string
 }
 
 export interface ServerInstructions {
@@ -503,6 +504,7 @@ const layer = Layer.effect(
         const bridge = yield* EffectBridge.make()
         const config = cfg.mcp ?? {}
         const owner = {}
+        const scope = yield* InstanceState.directory
         const s: State = {
           config: {},
           status: {},
@@ -511,6 +513,7 @@ const layer = Layer.effect(
           instructions: {},
           owner,
           claimed: new Set(),
+          scope,
         }
 
         // V2 MCP is the explicit owner in this process when enabled. Keeping
@@ -537,7 +540,7 @@ const layer = Layer.effect(
                 return
               }
 
-              if (!McpOwnership.claim(owner, key)) {
+              if (!McpOwnership.claim(owner, key, scope)) {
                 s.status[key] = { status: "failed", error: "MCP server is owned by another runtime" }
                 return
               }
@@ -589,7 +592,7 @@ const layer = Layer.effect(
 
     function claimServer(s: State, name: string) {
       if (s.claimed.has(name)) return true
-      if (!McpOwnership.claim(s.owner, name)) {
+      if (!McpOwnership.claim(s.owner, name, s.scope)) {
         s.status[name] = { status: "failed", error: "MCP server is owned by another runtime" }
         return false
       }
@@ -710,7 +713,7 @@ const layer = Layer.effect(
       yield* closeClient(s, name)
       delete s.clients[name]
       s.status[name] = { status: "disabled" }
-      McpOwnership.release(s.owner, name)
+      McpOwnership.release(s.owner, name, s.scope)
       s.claimed.delete(name)
       yield* events.publish(StatusChanged, { server: name }).pipe(Effect.ignore)
     })
